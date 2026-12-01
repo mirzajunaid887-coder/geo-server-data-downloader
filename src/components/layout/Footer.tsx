@@ -131,30 +131,10 @@ export const Footer: React.FC = () => {
           </div>
         )}
 
-        {/* Legal / Quick Links */}
+        {/* Tools & Resources */}
         <div>
-          <h4 style={sectionHeadingStyle}>Information</h4>
+          <h4 style={sectionHeadingStyle}>Tools &amp; Resources</h4>
           <ul style={listStyle}>
-            <li>
-              <Link
-                to="/contact"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Contact Me
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/blog"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Blog &amp; Guides
-              </Link>
-            </li>
             <li>
               <Link
                 to="/data"
@@ -173,6 +153,55 @@ export const Footer: React.FC = () => {
                 onMouseLeave={hoverOff}
               >
                 GeoPDF to GeoTIFF
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/documentation"
+                style={footerLinkStyle}
+                onMouseEnter={hoverOn}
+                onMouseLeave={hoverOff}
+              >
+                Documentation
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/blog"
+                style={footerLinkStyle}
+                onMouseEnter={hoverOn}
+                onMouseLeave={hoverOff}
+              >
+                Blog &amp; Guides
+              </Link>
+            </li>
+            <li>
+              <a
+                href="https://geo-data-fetcher.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={footerLinkStyle}
+                onMouseEnter={hoverOn}
+                onMouseLeave={hoverOff}
+              >
+                Paid Data Fetcher (Login)
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        {/* Information */}
+        <div>
+          <h4 style={sectionHeadingStyle}>Information</h4>
+          <ul style={listStyle}>
+            <li>
+              <Link
+                to="/contact"
+                style={footerLinkStyle}
+                onMouseEnter={hoverOn}
+                onMouseLeave={hoverOff}
+              >
+                Contact Me
               </Link>
             </li>
             <li>

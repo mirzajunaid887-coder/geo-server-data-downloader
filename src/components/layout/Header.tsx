@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Database, Globe, Compass, BookOpen, Info, Menu, X, Newspaper, RefreshCw, FileImage, MapPinned } from 'lucide-react';
+import { Database, Globe, Compass, BookOpen, Info, Menu, X, Newspaper, RefreshCw, FileImage, MapPinned, Lock } from 'lucide-react';
 import { APP_CONFIG } from '../../config/app';
 
 const NAV_ITEMS = [
@@ -9,10 +9,20 @@ const NAV_ITEMS = [
   { to: '/converter', label: 'Converter', icon: RefreshCw },
   { to: '/geopdf-to-geotiff', label: 'GeoPDF to TIFF', icon: FileImage },
   { to: '/data', label: 'Parcel Data', icon: MapPinned },
-  { to: '/documentation', label: 'Documentation', icon: BookOpen },
-  { to: '/blog', label: 'Blog', icon: Newspaper },
   { to: '/about', label: 'About', icon: Info },
 ];
+
+/* Shown in the mobile menu only. On desktop they live in the footer to keep the header uncluttered. */
+const DRAWER_ONLY_ITEMS = [
+  { to: '/documentation', label: 'Documentation', icon: BookOpen },
+  { to: '/blog', label: 'Blog', icon: Newspaper },
+];
+
+/* External paid tool (login required). Opens in a new tab. */
+const DATA_FETCHER = {
+  href: 'https://geo-data-fetcher.vercel.app/',
+  label: 'Paid Data Fetcher',
+};
 
 export const Header: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -69,6 +79,15 @@ export const Header: React.FC = () => {
                 {label}
               </NavLink>
             ))}
+            <a
+              href={DATA_FETCHER.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`${DATA_FETCHER.label} (login required)`}
+            >
+              <Lock style={{ width: '1rem', height: '1rem' }} />
+              Data Fetcher
+            </a>
           </nav>
 
           <div className="app-header-actions">
@@ -107,12 +126,20 @@ export const Header: React.FC = () => {
           </button>
         </div>
         <nav className="drawer-nav">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {[...NAV_ITEMS.slice(0, -1), ...DRAWER_ONLY_ITEMS, NAV_ITEMS[NAV_ITEMS.length - 1]].map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to}>
               <Icon />
               {label}
             </NavLink>
           ))}
+          <a
+            href={DATA_FETCHER.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Lock />
+            {DATA_FETCHER.label}
+          </a>
         </nav>
       </aside>
     </>

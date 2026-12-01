@@ -284,6 +284,12 @@ body {
   height: 1.1rem;
 }
 
+/* External Paid Data Fetcher link: the desktop header has no spare room, so it
+   shows as a lock icon with a tooltip. The full name is in the mobile menu and footer. */
+.app-nav .nav-external-label {
+  display: none;
+}
+
 /* Hamburger only shows below 1024px */
 .hamburger-button {
   display: inline-flex;

@@ -91,6 +91,24 @@
     "indexable": true
   },
   {
+    "slug": "warren-mi",
+    "city": "Warren",
+    "county": "Macomb",
+    "state": "Michigan",
+    "stateCode": "MI",
+    "url": "https://gis.macombgov.org/arcgis1/rest/services/PARCEL_FABRIC/Parcels_Web/FeatureServer/0",
+    "publisher": "Macomb County Mapping & Data Services",
+    "officialUrl": "",
+    "license": "",
+    "about": [],
+    "coverage": [],
+    "fields": [],
+    "watchOut": [],
+    "filterExample": "",
+    "checked": "2026-11-27",
+    "indexable": false
+  },
+  {
     "slug": "las-vegas-nv",
     "city": "Las Vegas",
     "county": "Clark County",
@@ -225,7 +243,7 @@
     "fields": [],
     "watchOut": [],
     "filterExample": "",
-    "checked": null,
+    "checked": "2026-11-26",
     "indexable": false
   },
   {
