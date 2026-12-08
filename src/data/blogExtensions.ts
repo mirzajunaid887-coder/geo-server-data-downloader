@@ -32,6 +32,13 @@ export const EXTENSIONS: Record<string, { modified: string; blocks: ContentBlock
       p('Parcels are most useful when combined with other layers. See our guides to [zoning data](/data/zoning-data), [flood zone data](/data/flood-zone-data) and [Census boundaries](/data/census-boundaries), each with a live search for public layers in your state.'),
     ],
   },
+  'ten-free-gis-data-sources-every-analyst-should-know': {
+    modified: '2026-12-07',
+    blocks: [
+      h2('Where to go next with these sources'),
+      p('Most of the sources above are download portals. If you need the actual boundaries and attributes, start with our step-by-step guide to [downloading Census data for GIS analysis](/blog/how-to-download-census-data-for-gis-analysis), which shows how to join TIGER boundaries to demographic tables with the GEOID. For US parcels, zoning, flood zones and roads, the [US data guides](/data) list public layers by state and link to the Downloader.'),
+    ],
+  },
   'wms-vs-wfs-choosing-the-right-web-service': {
     modified: '2026-11-23',
     blocks: [

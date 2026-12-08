@@ -32,6 +32,7 @@ export async function loadBlog() {
       contents: [
         "export { BLOG_POSTS } from './src/data/blogPosts';",
         "export { DATA_TOPICS } from './src/data/dataTopics';",
+        "export { CONVERTER_PAIRS } from './src/data/converterPairs';",
         "export { isIndexable, countWords, REDIRECTED_SLUGS, MIN_INDEXABLE_WORDS } from './src/data/blogSeo';",
       ].join('\n'),
       resolveDir: ROOT,

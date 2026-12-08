@@ -29,6 +29,93 @@
     "indexable": true
   },
   {
+    "slug": "yuma-az",
+    "city": "Yuma",
+    "county": "Yuma County",
+    "state": "Arizona",
+    "stateCode": "AZ",
+    "url": "https://gis.ci.yuma.az.us/server/rest/services/pan/Parcels/MapServer/0",
+    "publisher": "City of Yuma",
+    "officialUrl": "https://gis.ci.yuma.az.us/cityofyuma/",
+    "license": "",
+    "about": [
+      "Parcels for the City of Yuma, Arizona, published by the city GIS team in the pan service (layer Parcels). The layer is a map service, so it is mainly used to draw parcels in the city's public viewer. Yuma sits in Yuma County in the southwest corner of Arizona."
+    ],
+    "coverage": [
+      "The layer is published by the City of Yuma, so it is expected to cover parcels inside the city limits and nearby areas that the city maps, not all of Yuma County. Use the live extent below to check how far it reaches before you rely on it for the edges of town."
+    ],
+    "fields": [
+      "Parcel polygons with the identifier and address fields the city publishes.",
+      "The live field list below shows the exact attribute names and types."
+    ],
+    "watchOut": [
+      "The service is a map service, so queries work but very large pulls may take time.",
+      "No copyright or terms text is shown with the layer here. Confirm the terms of use with the City of Yuma.",
+      "For ownership and assessment details, check the official Yuma County Assessor records, since a city map layer may carry fewer attributes."
+    ],
+    "filterExample": "",
+    "checked": "2026-04-12",
+    "indexable": true
+  },
+  {
+    "slug": "bakersfield-ca",
+    "city": "Bakersfield",
+    "county": "Kern",
+    "state": "California",
+    "stateCode": "CA",
+    "url": "https://gis.bakersfieldcity.us/webmaps/rest/services/General/Cadastre/MapServer/1",
+    "publisher": "City of Bakersfield",
+    "officialUrl": "https://cob.maps.arcgis.com/apps/webappviewer/index.html?id=9fbb25e825e3425a84e7dea631e42f7b",
+    "license": "",
+    "about": [
+      "Cadastral parcels for the City of Bakersfield, California, published by the city in its General folder (layer name Cadastre, layer 1). Cadastre layers describe property boundaries, so this is the layer to use when you need Bakersfield lot shapes for mapping or analysis. Bakersfield is the county seat of Kern County."
+    ],
+    "coverage": [
+      "The layer is published by the City of Bakersfield, so it is expected to cover the city and the land the city maps, not all of Kern County. The service has several layers, and this link points to layer 1, so check the live extent and field list below to confirm it is the parcel layer you want."
+    ],
+    "fields": [
+      "Parcel or lot polygons with the identifier and address fields the city publishes.",
+      "The live field list below shows the exact attribute names and types."
+    ],
+    "watchOut": [
+      "The service is a map service, so very large pulls may take time.",
+      "The General folder holds several layers. Make sure the link ends in the parcel layer, as this one does with /1.",
+      "Confirm the terms of use with the City of Bakersfield, and cross check against official Kern County Assessor records before relying on parcel numbers."
+    ],
+    "filterExample": "",
+    "checked": "2026-04-12",
+    "indexable": true
+  },
+  {
+    "slug": "irvine-ca",
+    "city": "Irvine",
+    "county": "Orange",
+    "state": "California",
+    "stateCode": "CA",
+    "url": "https://gis.cityofirvine.org/arcgis/rest/services/OnlineParcel/MapServer/4",
+    "publisher": "City Of Irvine",
+    "officialUrl": "https://gis.cityofirvine.org/onlineparcel/",
+    "license": "",
+    "about": [
+      "Online parcel data for the City of Irvine, California, published by the city in its OnlineParcel service (layer 4). The service is the one behind the city's public parcel viewer, and this link points to one of its layers, so it is meant for looking up parcels on a map. Irvine is in Orange County."
+    ],
+    "coverage": [
+      "The layer is published by the City of Irvine, so it is expected to cover parcels inside the city and its sphere of influence, not all of Orange County. The OnlineParcel service holds several layers. Check the live extent and field list below to confirm that layer 4 is the parcel layer you need."
+    ],
+    "fields": [
+      "Parcel polygons with the identifier and address fields the city publishes.",
+      "The live field list below shows the exact attribute names and types."
+    ],
+    "watchOut": [
+      "The service is a map service built for a viewer, so very large pulls may take time.",
+      "The service has several layers, so check that layer 4 holds the data you expect.",
+      "Confirm the terms of use with the City of Irvine, and cross check parcel numbers with official Orange County records before relying on them."
+    ],
+    "filterExample": "",
+    "checked": "2026-07-12",
+    "indexable": true
+  },
+  {
     "slug": "meridian-id",
     "city": "Meridian",
     "county": "Ada County",
@@ -93,20 +180,32 @@
   {
     "slug": "warren-mi",
     "city": "Warren",
-    "county": "Macomb",
+    "county": "Macomb County",
     "state": "Michigan",
     "stateCode": "MI",
     "url": "https://gis.macombgov.org/arcgis1/rest/services/PARCEL_FABRIC/Parcels_Web/FeatureServer/0",
     "publisher": "Macomb County Mapping & Data Services",
     "officialUrl": "",
     "license": "",
-    "about": [],
-    "coverage": [],
-    "fields": [],
-    "watchOut": [],
+    "about": [
+      "Parcel data for Warren, Michigan, published by Macomb County Mapping and Data Services in its PARCEL_FABRIC folder (layer Parcels_Web). It is a county service, so the same layer also carries parcels for the rest of Macomb County. It is a good starting point when you need Warren parcels as vector data for analysis in QGIS or ArcGIS."
+    ],
+    "coverage": [
+      "Warren is the largest city in Macomb County, and this layer is run by the county, so it is expected to cover Macomb County as a whole and not only the city of Warren. Filter by city or municipality to get Warren alone, and use the live extent below to confirm how far the layer reaches."
+    ],
+    "fields": [
+      "Parcel polygons with the identifier and address fields published by the county.",
+      "The live field list below shows the exact attribute names and types."
+    ],
+    "watchOut": [
+      "Macomb County covers many municipalities, so filter before you download to keep the file small.",
+      "The service is a feature service, which suits downloads, but the county sets a limit on how many records each request returns. The Downloader pages through them for you.",
+      "Parcel data can include owner information. Handle personal data responsibly.",
+      "Confirm terms of use with Macomb County Mapping and Data Services before reuse."
+    ],
     "filterExample": "",
     "checked": "2026-11-27",
-    "indexable": false
+    "indexable": true
   },
   {
     "slug": "las-vegas-nv",
@@ -231,20 +330,31 @@
   {
     "slug": "fargo-nd",
     "city": "Fargo",
-    "county": "Cass",
+    "county": "Cass County",
     "state": "North Dakota",
     "stateCode": "ND",
     "url": "https://gis.cityoffargo.com/arcgis/rest/services/Basemap/FargoParcels/MapServer/0",
     "publisher": "Fargo City",
     "officialUrl": "https://gis.cityoffargo.com/link/wab/",
     "license": "",
-    "about": [],
-    "coverage": [],
-    "fields": [],
-    "watchOut": [],
+    "about": [
+      "Parcel boundaries for the City of Fargo, North Dakota, published by the city GIS team in its Basemap service (layer name FargoParcels). It is a map service layer, so it is built to draw parcels on a web map, and it can also be queried for the attributes it carries. Fargo is the largest city in Cass County, and this layer is the city's own view of its parcels."
+    ],
+    "coverage": [
+      "The layer is published by the City of Fargo, so it is expected to cover parcels inside the city and its planning area rather than all of Cass County. Use the live extent below to see how far the layer actually reaches, and check the edge of the city before you assume full coverage."
+    ],
+    "fields": [
+      "Parcel shapes as polygons, with the identifier and address fields the city chooses to publish.",
+      "The live field list below shows the exact attribute names and types."
+    ],
+    "watchOut": [
+      "The service is a map service named Basemap, so it is meant for display and very large pulls may take time.",
+      "The layer carries no verified copyright or terms text here. Confirm the terms of use with the City of Fargo before you reuse the data.",
+      "Cross check parcel boundaries and numbers with the official Cass County records before relying on them."
+    ],
     "filterExample": "",
     "checked": "2026-11-26",
-    "indexable": false
+    "indexable": true
   },
   {
     "slug": "houston-tx",

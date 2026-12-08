@@ -206,6 +206,15 @@ body {
   }
 }
 
+/* Tight laptop widths: smaller gaps so the logo name is never cut off */
+@media (min-width: 1024px) and (max-width: 1139px) {
+  .app-nav { gap: 0.8rem; font-size: 0.82rem; }
+}
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .app-nav { gap: 0.55rem; font-size: 0.8rem; }
+  .app-nav a { gap: 0.25rem; }
+}
+
 .app-nav a {
   display: flex;
   align-items: center;
@@ -288,6 +297,32 @@ body {
    shows as a lock icon with a tooltip. The full name is in the mobile menu and footer. */
 .app-nav .nav-external-label {
   display: none;
+}
+
+/* Buy me a coffee (Gumroad tip jar): icon only on small/laptop widths, label on wide screens */
+.coffee-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  background: #ffdd00;
+  color: #1a1a1a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 0.15s ease;
+}
+.coffee-button:hover { filter: brightness(0.94); }
+.coffee-button svg { width: 1.05rem; height: 1.05rem; }
+.coffee-label { display: none; }
+@media (min-width: 1280px) {
+  .coffee-label { display: inline; }
+  .coffee-button { padding: 0 0.9rem; }
 }
 
 /* Hamburger only shows below 1024px */

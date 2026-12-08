@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import { UploadCloud, FileType, CheckCircle, AlertCircle, Loader2, Download, ShieldCheck, Zap, Info } from 'lucide-react';
 import JSZip from 'jszip';
 import { Link } from 'react-router-dom';
-import { SEO } from '../components/SEO';
+import { SEO, buildFaqSchema, buildBreadcrumbSchema } from '../components/SEO';
+import { CONVERTER_PAIRS, type ConverterPair } from '../data/converterPairs';
 import { articleStyle, h1Style, sectionStyle, h2Style, ulStyle, linkStyle } from './Privacy';
 
 /* ============================================================
@@ -38,9 +39,9 @@ const FORMAT_CONFIG: Record<
   csv: { driver: 'CSV', ext: 'csv', mime: 'text/csv', isZip: false, options: ['-lco', 'GEOMETRY=AS_WKT'] },
 };
 
-export const GISConverter: React.FC = () => {
+export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
   const [file, setFile] = useState<File | null>(null);
-  const [targetFormat, setTargetFormat] = useState<string>('shp');
+  const [targetFormat, setTargetFormat] = useState<string>(pair?.toKey ?? 'shp');
   const [status, setStatus] = useState<'idle' | 'loading' | 'converting' | 'done' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
@@ -251,18 +252,35 @@ export const GISConverter: React.FC = () => {
 
   return (
     <>
-      <SEO
-        title="Free GIS Format Converter — 17 Formats Supported"
-        description="Instantly convert GIS files online. 100% free, client-side converter supporting Shapefile, GeoJSON, KML, GeoPackage, CSV, GPX, FlatGeobuf, DXF, GML, and more."
-        keywords="GIS converter, convert Shapefile to GeoJSON, GeoJSON to KML, KML to Shapefile, GIS file converter online, convert to GPX, convert to FlatGeobuf"
-        path="/converter"
-      />
+      {pair ? (
+        <SEO
+          title={pair.title}
+          description={pair.description}
+          keywords={`${pair.from} to ${pair.to}, convert ${pair.from} to ${pair.to}, ${pair.from} to ${pair.to} online, free ${pair.from} converter`}
+          path={`/convert/${pair.slug}`}
+          structuredData={[
+            buildBreadcrumbSchema([
+              { name: 'Home', path: '/' },
+              { name: 'GIS Converter', path: '/converter' },
+              { name: `${pair.from} to ${pair.to}`, path: `/convert/${pair.slug}` },
+            ]),
+            buildFaqSchema(pair.faqs.map((f) => ({ question: f.q, answer: f.a }))),
+          ]}
+        />
+      ) : (
+        <SEO
+          title="Free GIS Format Converter — 17 Formats Supported"
+          description="Instantly convert GIS files online. 100% free, client-side converter supporting Shapefile, GeoJSON, KML, GeoPackage, CSV, GPX, FlatGeobuf, DXF, GML, and more."
+          keywords="GIS converter, convert Shapefile to GeoJSON, GeoJSON to KML, KML to Shapefile, GIS file converter online, convert to GPX, convert to FlatGeobuf"
+          path="/converter"
+        />
+      )}
 
       <div style={articleStyle}>
         <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
-          <h1 style={{ ...h1Style, marginBottom: '0.75rem' }}>GIS File Converter</h1>
+          <h1 style={{ ...h1Style, marginBottom: '0.75rem' }}>{pair ? `${pair.from} to ${pair.to} Converter` : 'GIS File Converter'}</h1>
           <p style={{ fontSize: '1rem', color: 'var(--text-muted)', maxWidth: '600px', margin: '0 auto', lineHeight: 1.6 }}>
-            Upload your spatial data and convert it to another format instantly. 
+            {pair ? pair.intro + ' ' : 'Upload your spatial data and convert it to another format instantly. '}
             Processing happens entirely in your browser. Your data is never uploaded to a server.
           </p>
         </header>
@@ -392,6 +410,33 @@ export const GISConverter: React.FC = () => {
 
         {/* SEO Content */}
         <div style={{ maxWidth: '800px', margin: '4rem auto 0 auto' }}>
+          {pair && (
+            <>
+              <section style={sectionStyle}>
+                <h2 style={h2Style}>How to convert {pair.from} to {pair.to}</h2>
+                <p style={{ fontSize: '0.95rem', lineHeight: 1.75, color: 'var(--text-main)' }}>{pair.whenToUse}</p>
+                <ol style={{ ...ulStyle, paddingLeft: '1.5rem', fontSize: '0.95rem' }}>
+                  {pair.steps.map((t) => <li key={t}>{t}</li>)}
+                </ol>
+                {pair.guide && (
+                  <p style={{ fontSize: '0.95rem' }}>Read more: <Link to={pair.guide.path} style={linkStyle}>{pair.guide.label}</Link></p>
+                )}
+              </section>
+              <section style={sectionStyle}>
+                <h2 style={h2Style}>Things to watch out for</h2>
+                <ul style={ulStyle}>{pair.watchOut.map((t) => <li key={t}>{t}</li>)}</ul>
+              </section>
+              <section style={sectionStyle}>
+                <h2 style={h2Style}>Frequently asked questions</h2>
+                {pair.faqs.map((f) => (
+                  <div key={f.q} style={{ marginBottom: '1rem' }}>
+                    <strong style={{ display: 'block', fontSize: '0.95rem' }}>{f.q}</strong>
+                    <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)', lineHeight: 1.7 }}>{f.a}</span>
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
           <section style={sectionStyle}>
             <h2 style={h2Style}>How to Convert GIS Files Online</h2>
             <p style={{ fontSize: '0.95rem', lineHeight: 1.75, color: 'var(--text-main)' }}>
@@ -447,6 +492,15 @@ export const GISConverter: React.FC = () => {
                 </div>
               </div>
             </div>
+          </section>
+
+          <section style={sectionStyle}>
+            <h2 style={h2Style}>Popular conversions</h2>
+            <ul style={ulStyle}>
+              {CONVERTER_PAIRS.filter((p) => p.slug !== pair?.slug).map((p) => (
+                <li key={p.slug}><Link to={`/convert/${p.slug}`} style={linkStyle}>{p.from} to {p.to}</Link></li>
+              ))}
+            </ul>
           </section>
 
           <section style={sectionStyle}>

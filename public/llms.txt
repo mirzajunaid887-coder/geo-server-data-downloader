@@ -1,0 +1,21 @@
+# Geo Server Data Downloader
+
+> Free, browser-based tools for downloading and converting GIS data. Download ArcGIS REST FeatureServer and MapServer layers, WFS and WMS layers as Shapefile, GeoJSON, KML, GeoPackage, GPX and CSV, convert GIS file formats, and convert GeoPDF maps to GeoTIFF. Processing runs in the visitor's browser.
+
+## Tools
+- [Downloader](https://www.geo-server-data-downloader.com/download): download features from an ArcGIS REST service, WFS or WMS link
+- [Discover ArcGIS Online](https://www.geo-server-data-downloader.com/discover): search public ArcGIS Online layers
+- [GIS File Converter](https://www.geo-server-data-downloader.com/converter): convert between Shapefile, GeoJSON, KML, GeoPackage, CSV and other formats
+- [GeoPDF to GeoTIFF](https://www.geo-server-data-downloader.com/geopdf-to-geotiff): convert georeferenced PDF maps to GeoTIFF
+
+## Data guides
+- [US data guides](https://www.geo-server-data-downloader.com/data): parcels, zoning, flood zones, building footprints, Census boundaries and roads
+- [Parcel data by city](https://www.geo-server-data-downloader.com/data/parcel-data): links to official city and county parcel layers
+
+## Learn
+- [Blog and guides](https://www.geo-server-data-downloader.com/blog): tutorials on ArcGIS REST, WFS, WMS, coordinate systems and file formats
+- [Documentation](https://www.geo-server-data-downloader.com/documentation)
+
+## About
+- [About](https://www.geo-server-data-downloader.com/about)
+- [Contact](https://www.geo-server-data-downloader.com/contact)

@@ -187,8 +187,8 @@ const BASE_POSTS: BlogPost[] = [
   // ==================================================================
   {
     slug: 'complete-guide-wfs-web-feature-service',
-    title: 'The Complete Guide to WFS (Web Feature Service)',
-    description: 'Understand what a WFS is, how it differs from WMS, how to query it, and how to download features from any Web Feature Service endpoint using free browser tools.',
+    title: 'What Is WFS (Web Feature Service)? Guide With Examples',
+    description: 'What is WFS? Learn how a Web Feature Service works, how it differs from WMS, how to query it, and how to download its features for free in your browser.',
     keywords: 'WFS Web Feature Service, WFS download, OGC WFS tutorial, WFS vs WMS, download WFS data, Geoserver WFS',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-10-06',
@@ -307,8 +307,8 @@ const BASE_POSTS: BlogPost[] = [
   // ==================================================================
   {
     slug: 'ten-free-gis-data-sources-every-analyst-should-know',
-    title: '10 Free GIS Data Sources Every Analyst Should Know',
-    description: 'A curated list of the 10 best free GIS data sources for analysts, researchers, and developers — covering boundaries, demographics, elevation, imagery, and more.',
+    title: '10 Best Free GIS Data Sources (Boundaries, Imagery, Elevation)',
+    description: 'The 10 best free GIS and geospatial data sources for analysts, researchers and developers: boundaries, demographics, elevation, imagery and more, and what each is best for.',
     keywords: 'free GIS data sources, open geospatial data, where to find GIS data, free shapefile sources, free spatial data 2025',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-10-06',
@@ -365,8 +365,8 @@ const BASE_POSTS: BlogPost[] = [
   // ==================================================================
   {
     slug: 'understanding-coordinate-systems-and-projections',
-    title: 'Understanding Coordinate Systems and Projections in GIS',
-    description: 'A beginner-friendly explanation of coordinate systems, map projections, and why they matter. Learn the difference between geographic and projected CRS, and how to avoid common mistakes.',
+    title: 'Coordinate Systems and Projections in GIS: GCS vs PCS',
+    description: 'Geographic vs projected coordinate systems explained simply: what a GCS and a PCS are, how map projections work, and how to avoid common CRS mistakes.',
     keywords: 'coordinate systems GIS, map projections explained, geographic vs projected CRS, EPSG codes, WGS84, Web Mercator, GIS projections',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-10-06',
@@ -534,8 +534,8 @@ const BASE_POSTS: BlogPost[] = [
   // ==================================================================
   {
     slug: 'how-to-use-arcgis-rest-api-query-parameters',
-    title: 'How to Use ArcGIS REST API Query Parameters',
-    description: 'Learn the ArcGIS REST API query parameters that matter most — where, outFields, returnGeometry, f, and more. A practical reference with real examples.',
+    title: 'ArcGIS REST API Query Parameters: where, outFields and More',
+    description: 'A practical ArcGIS REST API query reference: where, outFields, returnGeometry, resultOffset and f=geojson, with working example URLs you can copy.',
     keywords: 'ArcGIS REST API, ArcGIS query parameters, where clause ArcGIS, outFields ArcGIS, ArcGIS REST query tutorial',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-10-06',
@@ -858,7 +858,7 @@ const BASE_POSTS: BlogPost[] = [
   // ==================================================================
   {
     slug: 'converting-gis-data-to-kml-for-google-earth',
-    title: 'How to Convert GIS Data to KML for Google Earth',
+    title: 'Shapefile to KML: Convert GIS Data for Google Earth',
     description: 'Convert Shapefile or GeoJSON to KML for Google Earth. Covers WGS84 reprojection, KMZ, altitude, attributes and common problems.',
     keywords: 'convert shapefile to KML, GIS to KML, Google Earth KML, KML projection, KMZ, GeoJSON to KML',
     author: 'Muhammad Junaid Baig',
@@ -1050,8 +1050,8 @@ out geom;` },
   // ==================================================================
   {
     slug: 'how-to-extract-data-from-arcgis-online',
-    title: 'How to Download GIS Data from ArcGIS Online',
-    description: 'How to download GIS data from ArcGIS Online as Shapefile, GeoJSON or CSV, including web maps, feature layers and the service URL method.',
+    title: 'How to Download Data from ArcGIS Online (Shapefile, GeoJSON, CSV)',
+    description: 'How to download data from ArcGIS Online as Shapefile, GeoJSON or CSV, including web maps, feature layers and the service URL method.',
     keywords: 'download data from ArcGIS Online, how to download shapefile from ArcGIS Online, ArcGIS Online export, ArcGIS feature layer download, extract data ArcGIS Online',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-11-01',
@@ -1097,8 +1097,8 @@ out geom;` },
   // ==================================================================
   {
     slug: 'vector-vs-raster-data-in-gis',
-    title: 'Vector vs Raster Data in GIS: Differences and Examples',
-    description: 'Learn the difference between raster and vector data in GIS, with examples, file formats, resolution trade-offs and when to use each.',
+    title: 'Raster vs Vector Data in GIS: Differences and Examples',
+    description: 'Raster vs vector data explained with simple examples, common file formats such as Shapefile, GeoTIFF and GeoJSON, pros and cons, and when to use each.',
     keywords: 'vector vs raster, raster vs vector data, difference between raster and vector data in GIS, GIS vector data, raster data in GIS',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-11-01',
@@ -1457,8 +1457,8 @@ out geom;` },
   // ==================================================================
   {
     slug: 'top-5-tools-for-gis-data-conversion',
-    title: 'Top 5 Tools for GIS Data Conversion (Free and Paid)',
-    description: 'Compare five tools for geospatial data conversion: GDAL, QGIS, a browser converter, ArcGIS Pro and Mapshaper, with a quick chooser.',
+    title: 'GIS Data Conversion: 5 Best Free and Paid Tools Compared',
+    description: 'Compare five GIS data conversion tools: GDAL, QGIS, a browser converter, ArcGIS Pro and Mapshaper, with a quick chooser to pick the right one.',
     keywords: 'GIS data conversion, geospatial data conversion, data conversion in GIS, GIS converter, ogr2ogr, GDAL, QGIS export, Mapshaper',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-11-01',
@@ -1559,8 +1559,8 @@ with open(out, "w", newline="", encoding="utf-8") as f:
   // ==================================================================
   {
     slug: 'understanding-coordinate-reference-systems-in-depth',
-    title: 'Understanding Coordinate Reference Systems (CRS) in Depth',
-    description: 'A deep dive into Coordinate Reference Systems. Learn about datums, projections, and how to avoid common CRS errors in GIS.',
+    title: 'CRS in GIS: Datums, Projections and Common Errors Explained',
+    description: 'A deeper look at Coordinate Reference Systems: datums, projections, transformations and the CRS errors that shift your data, with ways to avoid them.',
     keywords: 'Coordinate Reference System, CRS GIS, map projections explained, datum GIS, EPSG codes',
     author: 'Muhammad Junaid Baig',
     datePublished: '2026-11-01',

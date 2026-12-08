@@ -62,8 +62,56 @@
     <lastmod>2026-11-23</lastmod>
   </url>
   <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/shapefile-to-geojson</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/geojson-to-shapefile</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/kml-to-shapefile</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/shapefile-to-kml</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/geojson-to-kml</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/kml-to-geojson</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/csv-to-geojson</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/geojson-to-csv</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/shapefile-to-geopackage</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/geojson-to-geopackage</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/geopackage-to-shapefile</loc>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/convert/gpx-to-geojson</loc>
+  </url>
+  <url>
     <loc>https://www.geo-server-data-downloader.com/data/parcels/phoenix-az</loc>
     <lastmod>2026-11-23</lastmod>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/data/parcels/yuma-az</loc>
+    <lastmod>2026-04-12</lastmod>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/data/parcels/bakersfield-ca</loc>
+    <lastmod>2026-04-12</lastmod>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/data/parcels/irvine-ca</loc>
+    <lastmod>2026-07-12</lastmod>
   </url>
   <url>
     <loc>https://www.geo-server-data-downloader.com/data/parcels/meridian-id</loc>
@@ -72,6 +120,10 @@
   <url>
     <loc>https://www.geo-server-data-downloader.com/data/parcels/chicago-il</loc>
     <lastmod>2026-11-23</lastmod>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/data/parcels/warren-mi</loc>
+    <lastmod>2026-11-27</lastmod>
   </url>
   <url>
     <loc>https://www.geo-server-data-downloader.com/data/parcels/las-vegas-nv</loc>
@@ -87,6 +139,10 @@
   </url>
   <url>
     <loc>https://www.geo-server-data-downloader.com/data/parcels/fayetteville-nc</loc>
+    <lastmod>2026-11-26</lastmod>
+  </url>
+  <url>
+    <loc>https://www.geo-server-data-downloader.com/data/parcels/fargo-nd</loc>
     <lastmod>2026-11-26</lastmod>
   </url>
   <url>

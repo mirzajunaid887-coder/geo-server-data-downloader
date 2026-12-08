@@ -51,6 +51,11 @@
       "source": "/blog/convert-geopdf-to-geotiff",
       "destination": "/blog/how-to-convert-geopdf-to-geotiff",
       "permanent": true
+    },
+    {
+      "source": "/www.geo-server-data-downloader.com",
+      "destination": "/",
+      "permanent": true
     }
   ],
   "headers": [

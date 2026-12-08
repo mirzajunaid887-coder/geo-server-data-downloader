@@ -137,42 +137,12 @@ export const Footer: React.FC = () => {
           <ul style={listStyle}>
             <li>
               <Link
-                to="/data"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Parcel Data by City
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/geopdf-to-geotiff"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                GeoPDF to GeoTIFF
-              </Link>
-            </li>
-            <li>
-              <Link
                 to="/documentation"
                 style={footerLinkStyle}
                 onMouseEnter={hoverOn}
                 onMouseLeave={hoverOff}
               >
                 Documentation
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/blog"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Blog &amp; Guides
               </Link>
             </li>
             <li>
@@ -184,7 +154,7 @@ export const Footer: React.FC = () => {
                 onMouseEnter={hoverOn}
                 onMouseLeave={hoverOff}
               >
-                Paid Data Fetcher (Login)
+                Paid Data Fetcher (Contact me for this service)
               </a>
             </li>
           </ul>
@@ -194,6 +164,16 @@ export const Footer: React.FC = () => {
         <div>
           <h4 style={sectionHeadingStyle}>Information</h4>
           <ul style={listStyle}>
+            <li>
+              <Link
+                to="/about"
+                style={footerLinkStyle}
+                onMouseEnter={hoverOn}
+                onMouseLeave={hoverOff}
+              >
+                About
+              </Link>
+            </li>
             <li>
               <Link
                 to="/contact"

@@ -29,6 +29,7 @@ const GeoPdfToGeoTiff = lazy(() => import('../pages/GeoPdfToGeoTiff').then((m) =
 const ParcelCityPage = lazy(() => import('../pages/ParcelCityPage').then((m) => ({ default: m.ParcelCityPage })));
 const DataIndex = lazy(() => import('../pages/DataIndex').then((m) => ({ default: m.DataIndex })));
 const DataTopicPage = lazy(() => import('../pages/DataTopic').then((m) => ({ default: m.DataTopicPage })));
+const ConvertPair = lazy(() => import('../pages/ConvertPair').then((m) => ({ default: m.ConvertPair })));
 const NotFound = lazy(() => import('../pages/NotFound').then((m) => ({ default: m.NotFound })));
 
 const RouteFallback: React.FC = () => (
@@ -47,6 +48,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/downloader" element={<DownloaderRedirect />} />
         <Route path="/discover" element={<Discover />} />
         <Route path="/converter" element={<GISConverter />} />
+        <Route path="/convert/:pair" element={<ConvertPair />} />
         <Route path="/geopdf-to-geotiff" element={<GeoPdfToGeoTiff />} />
         <Route path="/data" element={<DataIndex />} />
         <Route path="/data/parcels/:slug" element={<ParcelCityPage />} />
