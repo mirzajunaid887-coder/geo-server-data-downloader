@@ -661,7 +661,8 @@
           if (!ids || ids.length === 0) throw new Error(`No features or Object IDs returned for layer "${layer.name}".`);
           log(`${layer.name}: ${ids.length.toLocaleString()} features found.`);
 
-          if (window.CONFIG.preflight && layers.length === 1) {
+          // Single-layer exports of big layers always use the streaming engine (also when started from the Downloader page, which sends no "preflight" flag).
+          if (layers.length === 1) {
             if (isStreamFormat(format) && ids.length > GDAL_AUTO) {
               await runStreamExport(gdal, layer, layerInfo, ids, format, native, layerSrs, queryOpts, fileBase, safeName);
               return;
@@ -680,7 +681,15 @@
         log(`${layer.name}: ready for conversion.`);
 
         const fc = layerCrs ? { type: "FeatureCollection", crs: layerCrs, features: features } : { type: "FeatureCollection", features: features };
-        const rawBytes = new TextEncoder().encode(JSON.stringify(fc));
+        let rawBytes;
+        try {
+          rawBytes = new TextEncoder().encode(JSON.stringify(fc));
+        } catch (e) {
+          if (e instanceof RangeError) {
+            throw new Error(`"${layer.name}" is too large to convert in the browser together with other layers (${features.length.toLocaleString()} features). Export this layer on its own as Shapefile, GeoJSON or CSV, which are streamed to disk with no size limit.`);
+          }
+          throw e;
+        }
         const geojsonFile = new File([rawBytes], `${safeName}.geojson`, { type: "application/geo+json" });
 
         const openResult = await gdal.open(geojsonFile);
