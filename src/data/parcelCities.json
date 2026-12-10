@@ -54,7 +54,7 @@
       "For ownership and assessment details, check the official Yuma County Assessor records, since a city map layer may carry fewer attributes."
     ],
     "filterExample": "",
-    "checked": "2026-04-12",
+    "checked": "2026-12-04",
     "indexable": true
   },
   {
@@ -83,7 +83,7 @@
       "Confirm the terms of use with the City of Bakersfield, and cross check against official Kern County Assessor records before relying on parcel numbers."
     ],
     "filterExample": "",
-    "checked": "2026-04-12",
+    "checked": "2026-12-04",
     "indexable": true
   },
   {
@@ -112,7 +112,7 @@
       "Confirm the terms of use with the City of Irvine, and cross check parcel numbers with official Orange County records before relying on them."
     ],
     "filterExample": "",
-    "checked": "2026-07-12",
+    "checked": "2026-12-07",
     "indexable": true
   },
   {

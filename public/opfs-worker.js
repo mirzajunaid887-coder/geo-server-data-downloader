@@ -44,6 +44,12 @@ self.onmessage = async function (e) {
     } else if (m.op === 'write') {
       var h = await openHandle(m.name, true);
       var n = h.write(m.buf, { at: m.at });
+      // A short write means the browser ran out of storage. Never ignore it: the file would silently be cut off.
+      if (n !== m.buf.byteLength) {
+        var qe = new Error('The browser ran out of storage space.');
+        qe.name = 'QuotaExceededError';
+        throw qe;
+      }
       result = n;
     } else if (m.op === 'read') {
       var hr = await openHandle(m.name, false);

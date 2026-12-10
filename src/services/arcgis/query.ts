@@ -24,7 +24,7 @@ import { arcgisToGeoJSON } from '@terraformer/arcgis';
 
 export const PAGE_SIZE = 200;
 export const DEFAULT_CONCURRENCY = 6; // geodatadownloader defaults to 2 and allows up to 20
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 6; // flaky back-end nodes can fail several requests in a row
 
 type Params = Record<string, string>;
 
@@ -36,7 +36,26 @@ export function cleanLayerUrl(rawUrl: string): string {
   } catch {
     cleaned = cleaned.split('?')[0].split('#')[0];
   }
+  // An https page cannot call an http server (the browser blocks it as mixed content), and many servers
+  // redirect http to https anyway, so use https directly.
+  if (typeof location !== 'undefined' && location.protocol === 'https:' && /^http:\/\//i.test(cleaned)) {
+    cleaned = cleaned.replace(/^http:/i, 'https:');
+  }
   return cleaned.replace(/\/query\/?$/i, '').replace(/\/+$/, '');
+}
+
+/**
+ * Some servers sit behind several back-end nodes and one of them is unhealthy, so identical requests
+ * alternate between success and a generic error (for example code 500 with the message "json", or
+ * "Unable to complete operation"). Those are worth retrying. Auth, permission and bad-query errors are not.
+ */
+export function isRetryableServerError(err: any): boolean {
+  if (!err) return false;
+  const code = Number(err.code);
+  if (code === 498 || code === 499 || code === 401 || code === 403) return false;
+  if (code >= 500) return true;
+  const msg = String(err.message || '');
+  return /unable to complete operation|timed? ?out|temporarily|service busy|too many requests|^json$/i.test(msg.trim());
 }
 
 export function describeArcGISError(err: any): string {
@@ -93,7 +112,9 @@ async function arcgisRequestOnce(url: string, params: Params, signal?: AbortSign
   const json = await res.json();
   // ArcGIS often returns HTTP 200 with an { error: {...} } body
   if (json?.error) {
-    throw new Error(describeArcGISError(json.error));
+    const e: any = new Error(describeArcGISError(json.error));
+    e.transient = isRetryableServerError(json.error);
+    throw e;
   }
   return json;
 }

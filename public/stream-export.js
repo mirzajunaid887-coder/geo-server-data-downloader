@@ -882,5 +882,243 @@
     }
   }
 
-  global.GddStream = { run: run, _toWkt: toWkt };
+  // ------------------------------------------------------------------ large GeoJSON file -> Shapefile / CSV
+  // The uploaded file is read in slices (never loaded whole), each feature is parsed on its own and handed to the
+  // same disk-backed writers the ArcGIS downloader uses. Memory stays small whatever the file size.
+  var SLICE = 8 * 1024 * 1024;
+  var WGS84_PRJ = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+
+  // Yields arrays of feature texts found inside "features":[ ... ] of a FeatureCollection.
+  async function* scanFeatureCollection(file, materialize, onBytes) {
+    var dec = new TextDecoder('utf-8');
+    var depth = 0, inStr = false, pendingEsc = false, keyCap = false, key = '', lastKey = '';
+    var featDone = false, inFeatures = false, capturing = false, parts = [];
+    var pos = 0;
+    while (pos < file.size && !featDone) {
+      var buf = await file.slice(pos, Math.min(pos + SLICE, file.size)).arrayBuffer();
+      pos += buf.byteLength;
+      var s = dec.decode(buf, { stream: pos < file.size });
+      buf = null;
+      var n = s.length, i = 0, partStart = 0, out = [];
+      if (capturing) partStart = 0;
+      if (inStr && pendingEsc) { i = 1; pendingEsc = false; }
+      while (i < n) {
+        if (inStr) {
+          var j = s.indexOf('"', i);
+          while (j > 0) {
+            var k = j - 1;
+            while (k >= i && s.charCodeAt(k) === 92) k--;
+            if (((j - 1 - k) & 1) === 0) break;
+            j = s.indexOf('"', j + 1);
+          }
+          if (j < 0) {
+            if (keyCap) key += s.slice(i);
+            var t = n - 1, c = 0;
+            while (t >= i && s.charCodeAt(t) === 92) { c++; t--; }
+            pendingEsc = (c & 1) === 1;
+            i = n;
+            break;
+          }
+          if (keyCap) { key += s.slice(i, j); lastKey = key; keyCap = false; }
+          inStr = false;
+          i = j + 1;
+          continue;
+        }
+        var c1 = s.charCodeAt(i);
+        if (c1 === 34) {
+          inStr = true;
+          if (depth === 1 && !inFeatures) { keyCap = true; key = ''; }
+          i++;
+          continue;
+        }
+        if (c1 === 123) { // {
+          if (inFeatures && depth === 2 && !capturing) { capturing = true; partStart = i; parts = []; }
+          depth++;
+        } else if (c1 === 91) { // [
+          if (depth === 1 && !inFeatures && lastKey === 'features') inFeatures = true;
+          depth++;
+        } else if (c1 === 125) { // }
+          depth--;
+          if (capturing && depth === 2) {
+            capturing = false;
+            if (materialize) out.push(parts.length ? parts.join('') + s.slice(0, i + 1) : s.slice(partStart, i + 1));
+            else out.push(1);
+            parts = [];
+          }
+        } else if (c1 === 93) { // ]
+          depth--;
+          if (inFeatures && depth === 1) { featDone = true; break; }
+        }
+        i++;
+      }
+      if (capturing && materialize) { parts.push(s.slice(partStart)); }
+      if (onBytes) onBytes(pos);
+      if (out.length) yield out;
+    }
+    if (!inFeatures) throw new Error('This file is not a GeoJSON FeatureCollection (no "features" list was found). Large files must be a FeatureCollection or line-delimited GeoJSON.');
+  }
+
+  // Line-delimited GeoJSON: one feature per line.
+  async function* scanLines(file, materialize, onBytes) {
+    var dec = new TextDecoder('utf-8');
+    var pos = 0, carry = '';
+    while (pos < file.size) {
+      var buf = await file.slice(pos, Math.min(pos + SLICE, file.size)).arrayBuffer();
+      pos += buf.byteLength;
+      var s = carry + dec.decode(buf, { stream: pos < file.size });
+      var nl = s.lastIndexOf('\n');
+      var body = nl < 0 ? '' : s.slice(0, nl);
+      carry = nl < 0 ? s : s.slice(nl + 1);
+      if (pos >= file.size) { body = body ? body + '\n' + carry : carry; carry = ''; }
+      var out = [];
+      var lines = body.split('\n');
+      for (var li = 0; li < lines.length; li++) {
+        var ln = lines[li].trim();
+        if (ln) out.push(materialize ? ln : 1);
+      }
+      if (onBytes) onBytes(pos);
+      if (out.length) yield out;
+    }
+  }
+
+  var GEOM_FAMILY = {
+    Point: 'esriGeometryPoint', MultiPoint: 'esriGeometryMultipoint',
+    LineString: 'esriGeometryPolyline', MultiLineString: 'esriGeometryPolyline',
+    Polygon: 'esriGeometryPolygon', MultiPolygon: 'esriGeometryPolygon',
+  };
+
+  function flattenProps(props, fieldSet) {
+    var at = {};
+    if (!props) return at;
+    for (var k in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, k) || !fieldSet[k]) continue;
+      var v = props[k];
+      if (v !== null && typeof v === 'object') v = JSON.stringify(v);
+      else if (typeof v === 'boolean') v = String(v);
+      at[k] = v;
+    }
+    return at;
+  }
+
+  // opts: { file, format: 'shp' | 'csv', fileBase, ui: { status, progress, log }, deps: { Terraformer } }
+  async function convertGeoJSONFile(opts) {
+    var file = opts.file, ui = opts.ui, T = opts.deps.Terraformer;
+    var format = opts.format === 'csv' ? 'csv' : 'shp';
+    if (!T || typeof T.geojsonToArcGIS !== 'function') throw new Error('The geometry converter did not load. Check your internet connection and reload the page.');
+    var lines = /\.(geojsonl|geojsons|ndjson|jsonl)$/i.test(file.name);
+    var scan = function (mat, cb) { return lines ? scanLines(file, mat, cb) : scanFeatureCollection(file, mat, cb); };
+
+    var store;
+    try {
+      store = new Store();
+      store.job = await store.call('init');
+    } catch (e) {
+      throw new Error('This browser blocked file storage for large conversions (private windows often do this). Open the page in a normal window, or use Chrome or Edge. (' + e.message + ')');
+    }
+    var lock = null;
+    try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+
+    try {
+      // Pass 1: count features (no JSON parsing, fast)
+      var t0 = Date.now();
+      var total = 0;
+      ui.status('Scanning the file to count features...');
+      for await (var cnt of scan(false, function (b) { ui.progress(b / file.size * 0.1, 'Scanning the file: ' + Math.round(b / file.size * 100) + '%'); })) total += cnt.length;
+      if (total === 0) throw new Error('No features were found in this file.');
+      ui.log(total.toLocaleString() + ' features found.');
+
+      // Sample the first features: field names/types and the geometry type
+      ui.status('Reading the field list...');
+      var sample = [];
+      for await (var batch of scan(true)) {
+        for (var bi = 0; bi < batch.length && sample.length < 20000; bi++) {
+          try { sample.push(JSON.parse(batch[bi])); } catch (e) { /* skip */ }
+        }
+        if (sample.length >= 20000) break;
+      }
+      var fam = {}, ftypes = {}, order = [];
+      sample.forEach(function (f) {
+        var g = f && f.geometry;
+        if (g && GEOM_FAMILY[g.type]) fam[GEOM_FAMILY[g.type]] = (fam[GEOM_FAMILY[g.type]] || 0) + 1;
+        var pr = f && f.properties;
+        if (pr) Object.keys(pr).forEach(function (k) {
+          var v = pr[k];
+          if (!(k in ftypes)) { ftypes[k] = null; order.push(k); }
+          if (v === null || v === undefined) return;
+          var t = typeof v === 'number' ? 'esriFieldTypeDouble' : 'esriFieldTypeString';
+          if (ftypes[k] === null) ftypes[k] = t; else if (ftypes[k] !== t) ftypes[k] = 'esriFieldTypeString';
+        });
+      });
+      var geomType = Object.keys(fam).sort(function (a, b) { return fam[b] - fam[a]; })[0];
+      if (!geomType) throw new Error('No usable geometry was found in the first features of this file.');
+      if (Object.keys(fam).length > 1) ui.log('This file mixes geometry types. Only ' + geomType.replace('esriGeometry', '').toLowerCase() + ' features are kept.');
+      var fieldList = order.map(function (k) { return { name: k, type: ftypes[k] || 'esriFieldTypeString' }; });
+      var fieldSet = {};
+      order.forEach(function (k) { fieldSet[k] = 1; });
+      sample = null;
+
+      var ctx = {
+        info: { geometryType: geomType, fields: fieldList, fieldTypes: {} },
+        ids: { length: total },
+        deps: { Terraformer: T, applyDateFormatting: function (f) { return f; }, hasValidGeometry: function () { return true; } },
+        ui: ui, fileBase: opts.fileBase || 'converted', layerName: opts.fileBase || 'converted',
+        srs: 'EPSG:4326', native: false, prjText: WGS84_PRJ,
+        partBytes: opts.partBytes, forceZip64: opts.forceZip64,
+      };
+      var counted = 0;
+      ctx.counted = function () { return counted; };
+      var fmt = format === 'shp' ? shapefileFormat(ctx, store) : csvFormat(ctx, store);
+
+      // Pass 2: convert in batches
+      var done = 0, skippedGeom = 0, unknownKeys = false, checked = false;
+      var t1 = Date.now();
+      for await (var texts of scan(true, null)) {
+        var feats = [];
+        for (var ti = 0; ti < texts.length; ti++) {
+          var f;
+          try { f = JSON.parse(texts[ti]); } catch (e) { skippedGeom++; continue; }
+          var g = f && f.geometry;
+          if (!g || GEOM_FAMILY[g.type] !== geomType) { skippedGeom++; continue; }
+          var eg;
+          try { eg = T.geojsonToArcGIS(g); } catch (e) { skippedGeom++; continue; }
+          if (!unknownKeys && f.properties) {
+            for (var pk in f.properties) { if (!fieldSet[pk]) { unknownKeys = true; break; } }
+          }
+          feats.push({ geometry: eg, attributes: flattenProps(f.properties, fieldSet) });
+        }
+        done += texts.length;
+        if (feats.length) {
+          var payload = fmt.encode(feats);
+          await fmt.commit(payload);
+          counted += feats.length;
+        }
+        if (!checked && fmt.bytes() > 0) {
+          checked = true;
+          await checkQuota(fmt.bytes() / Math.max(1, counted) * total * fmt.factor, ui);
+        }
+        var sec = (Date.now() - t1) / 1000;
+        var rate = done / Math.max(sec, 0.001);
+        ui.progress(0.1 + done / total * 0.75, 'Converting ' + done.toLocaleString() + ' of ' + total.toLocaleString() + ' features' + (done < total && sec > 5 ? ' (about ' + fmtDuration((total - done) / rate) + ' left)' : ''));
+      }
+      if (skippedGeom) ui.log(skippedGeom.toLocaleString() + ' features were left out (no geometry, a different geometry type, or unreadable).');
+      if (unknownKeys) ui.log('Some features had extra properties that were not in the first 20,000 features. Those columns were not included.');
+      ui.progress(0.86, 'Finishing the file...');
+      var result = await fmt.finish();
+      var root = await navigator.storage.getDirectory();
+      var dir = await root.getDirectoryHandle('gdd-export');
+      var job = await dir.getDirectoryHandle(store.job);
+      var fh = await job.getFileHandle(result.stored);
+      var outFile = await fh.getFile();
+      ui.log('Done in ' + fmtDuration((Date.now() - t0) / 1000) + '.');
+      return Object.assign({ file: outFile }, result);
+    } catch (err) {
+      try { await store.call('drop', { job: store.job }); } catch (e) { /* ignore */ }
+      throw err;
+    } finally {
+      try { if (lock) await lock.release(); } catch (e) { /* ignore */ }
+      try { store.w.terminate(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  global.GddStream = { run: run, convertGeoJSONFile: convertGeoJSONFile, _toWkt: toWkt };
 })(window);
