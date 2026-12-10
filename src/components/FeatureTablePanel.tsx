@@ -89,7 +89,7 @@ export const FeatureTablePanel: React.FC<FeatureTablePanelProps> = ({
   }, [layerUrl, layerTitle]);
 
   const iconBtnStyle: React.CSSProperties = {
-    background: 'rgba(255,255,255,0.06)',
+    background: 'var(--surface-low)',
     border: '1px solid var(--border-color)',
     color: 'var(--text-main)',
     cursor: 'pointer',
@@ -173,7 +173,7 @@ export const FeatureTablePanel: React.FC<FeatureTablePanelProps> = ({
           <button
             onClick={onClose}
             title="Close"
-            style={{ ...iconBtnStyle, background: '#ef4444', color: '#fff', border: 'none', fontSize: '0.9rem', fontWeight: 'bold', padding: '2px 8px' }}
+            style={{ ...iconBtnStyle, background: 'var(--accent-fill)', color: 'var(--on-accent)', border: 'none', fontSize: '0.9rem', fontWeight: 'bold', padding: '2px 8px' }}
           >
             ×
           </button>

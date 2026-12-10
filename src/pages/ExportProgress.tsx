@@ -135,7 +135,7 @@ export const ExportProgress: React.FC = () => {
             <CheckCircle style={{ width: '2.5rem', height: '2.5rem', color: 'var(--success-color)', margin: '0 auto 1rem auto' }} />
             <p style={{ fontSize: '0.9rem', fontWeight: '600', color: 'var(--success-color)' }}>Downloads Triggered Successfully!</p>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>You can now safely close this window.</p>
-            <button onClick={() => window.close()} style={{ marginTop: '1rem', padding: '0.5rem 1rem', background: 'var(--bg-hover)', color: '#fff', border: 'none', borderRadius: '0.375rem', cursor: 'pointer' }}>
+            <button onClick={() => window.close()} style={{ marginTop: '1rem', padding: '0.5rem 1rem', background: 'var(--bg-hover)', color: 'var(--text-main)', border: 'none', borderRadius: '0.375rem', cursor: 'pointer' }}>
               Close Window
             </button>
           </div>

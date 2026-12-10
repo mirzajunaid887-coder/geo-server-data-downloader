@@ -9,7 +9,9 @@ import {
 } from '../services/arcgis-online/search';
 import { ArcGISOnlineItem } from '../types/arcgisOnline';
 import { Compass, Search, ExternalLink, PlusCircle, ListTree, ChevronUp } from 'lucide-react';
-import { SEO, buildBreadcrumbSchema } from '../components/SEO';
+import { SEO, buildBreadcrumbSchema, buildSoftwareApplicationSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 import { ServiceInspector } from '../components/discover/ServiceInspector';
 import { articleStyle, h2Style, sectionStyle, ulStyle, linkStyle } from './Privacy';
 
@@ -163,6 +165,11 @@ export const Discover: React.FC = () => {
         keywords="download vector data, free GIS data download, ArcGIS Online search, find GIS data, public feature services, parcel data download, zoning data download, spatial data discovery"
         path="/discover"
         structuredData={[
+          buildSoftwareApplicationSchema({
+            name: 'ArcGIS Online Discovery',
+            path: '/discover',
+            description: 'Search public ArcGIS Online feature and map services, inspect fields and feature counts, then download them free.',
+          }),
           buildBreadcrumbSchema([
             { name: 'Home', path: '/' },
             { name: 'ArcGIS Online Discovery', path: '/discover' },
@@ -170,17 +177,15 @@ export const Discover: React.FC = () => {
         ]}
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
         {/* Main Tool Interface */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '1rem 0' }}>
-          <div style={{ maxWidth: '44rem', width: '100%', margin: '0 auto', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <h1 style={{ fontSize: 'clamp(1.5rem, 4vw, 2rem)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', margin: 0 }}>
-              <Compass style={{ width: '2rem', height: '2rem', color: 'var(--accent-color)' }} /> ArcGIS Online Discovery
-            </h1>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: 0 }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '0' }}>
+          <div className="md-hero-card">
+            <h1 className="md-page-title">ArcGIS Online Discovery</h1>
+            <p className="md-lede">
               Search public feature services and map services, inspect their fields and feature counts, then send the layer straight to the Downloader.
             </p>
-            <form onSubmit={handleSearch} role="search" style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.5rem', flexWrap: 'wrap' }}>
+            <form onSubmit={handleSearch} role="search" style={{ display: 'flex', gap: '0.5rem', marginTop: '1.25rem', flexWrap: 'wrap' }}>
               <input
                 type="text"
                 value={query}
@@ -188,14 +193,14 @@ export const Discover: React.FC = () => {
                 placeholder="Search parcels, zoning, roads..."
                 aria-label="Search ArcGIS Online"
                 className="form-input"
-                style={{ flex: '1 1 200px' }}
+                style={{ flex: '1 1 220px' }}
               />
               <button type="submit" className="btn-primary" style={{ flex: '0 0 auto' }} disabled={!query.trim()}>
-                <Search style={{ width: '1rem', height: '1rem' }} /> Search
+                <Search style={{ width: '1rem', height: '1rem' }} /> Search datasets
               </button>
             </form>
 
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
               <select
                 className="form-input"
                 aria-label="Service type"
@@ -220,7 +225,7 @@ export const Discover: React.FC = () => {
               </select>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'center' }} aria-label="Popular searches">
+            <div className="dir-chips" aria-label="Popular searches">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
@@ -266,7 +271,7 @@ export const Discover: React.FC = () => {
                 <article key={item.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <Thumb item={item} />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 700, backgroundColor: 'var(--accent-soft)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '0.25rem', width: 'fit-content' }}>
+                    <span className="md-badge cyan" style={{ width: 'fit-content' }}>
                       {item.type}
                     </span>
                     <h3 style={{ fontWeight: 700, fontSize: '0.95rem', margin: 0, color: 'var(--text-main)', overflowWrap: 'anywhere' }}>{item.title}</h3>
@@ -304,7 +309,7 @@ export const Discover: React.FC = () => {
                             className="btn-primary"
                             style={{ fontSize: '0.75rem', padding: '0.4rem 0.7rem' }}
                           >
-                            <PlusCircle style={{ width: '0.875rem', height: '0.875rem' }} /> Add to Map
+                            <PlusCircle style={{ width: '0.875rem', height: '0.875rem' }} /> Open in Downloader
                           </button>
                           <button
                             type="button"
@@ -347,6 +352,7 @@ export const Discover: React.FC = () => {
               </button>
             </div>
           )}
+          <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
         </div>
 
         {/* SEO Content Section */}

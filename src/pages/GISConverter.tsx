@@ -2,7 +2,9 @@ import React, { useState, useRef } from 'react';
 import { UploadCloud, FileType, CheckCircle, AlertCircle, Loader2, Download, ShieldCheck, Zap, Info } from 'lucide-react';
 import JSZip from 'jszip';
 import { Link } from 'react-router-dom';
-import { SEO, buildFaqSchema, buildBreadcrumbSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
+import { SEO, buildFaqSchema, buildBreadcrumbSchema, buildSoftwareApplicationSchema } from '../components/SEO';
 import { CONVERTER_PAIRS, type ConverterPair } from '../data/converterPairs';
 import { articleStyle, h1Style, sectionStyle, h2Style, ulStyle, linkStyle } from './Privacy';
 
@@ -39,6 +41,21 @@ const FORMAT_CONFIG: Record<
   csv: { driver: 'CSV', ext: 'csv', mime: 'text/csv', isZip: false, options: ['-lco', 'GEOMETRY=AS_WKT'] },
 };
 
+const LARGE_STREAM_BYTES = 200 * 1024 * 1024; // GeoJSON above this goes through the streaming converter
+const MEMORY_LIMIT_BYTES = 1024 * 1024 * 1024; // GDAL in the browser cannot hold files much beyond this
+
+const loadScript = (src: string): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (document.querySelector(`script[data-src="${src}"]`)) return resolve();
+    const el = document.createElement('script');
+    el.src = src;
+    el.async = true;
+    el.dataset.src = src;
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error('Could not load a required component. Check your internet connection and try again.'));
+    document.head.appendChild(el);
+  });
+
 export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
   const [file, setFile] = useState<File | null>(null);
   const [targetFormat, setTargetFormat] = useState<string>(pair?.toKey ?? 'shp');
@@ -46,6 +63,9 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [outputFileName, setOutputFileName] = useState<string>('');
+  const [progressPct, setProgressPct] = useState<number>(0);
+  const [progressText, setProgressText] = useState<string>('');
+  const [progressLog, setProgressLog] = useState<string[]>([]);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,10 +96,46 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
     if (!file) return;
 
     setStatus('loading');
+    setProgressText('');
+    setProgressLog([]);
     setErrorMessage('');
     setDownloadUrl(null);
 
     try {
+      const isGeoJsonLike = /\.(geojson|json|geojsonl|ndjson|jsonl)$/i.test(file.name);
+      if (isGeoJsonLike && file.size > LARGE_STREAM_BYTES && (targetFormat === 'shp' || targetFormat === 'csv')) {
+        // Big GeoJSON: read in slices and write straight to disk, so file size is not limited by memory.
+        setProgressPct(0);
+        setProgressText('Starting...');
+        setProgressLog([]);
+        setStatus('converting');
+        await loadScript('https://cdn.jsdelivr.net/npm/@terraformer/arcgis@2.1.2/dist/t-arcgis.umd.js');
+        await loadScript('/stream-export.js');
+        const w = window as any;
+        const res = await w.GddStream.convertGeoJSONFile({
+          file,
+          format: targetFormat,
+          fileBase: file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_'),
+          ui: {
+            status: (t: string) => setProgressText(t),
+            progress: (f: number, t?: string) => { setProgressPct(Math.min(100, Math.round(f * 100))); if (t) setProgressText(t); },
+            log: (m: string) => setProgressLog((l) => [...l, m]),
+          },
+          deps: { Terraformer: w.Terraformer },
+        });
+        setDownloadUrl(URL.createObjectURL(res.file));
+        setOutputFileName(res.filename);
+        setStatus('done');
+        return;
+      }
+      if (file.size > MEMORY_LIMIT_BYTES) {
+        throw new Error(
+          isGeoJsonLike
+            ? 'This GeoJSON is larger than 1 GB. For files this big, choose Shapefile or CSV as the output: those are written straight to disk and have no size limit.'
+            : 'This file is larger than 1 GB. Only GeoJSON (to Shapefile or CSV) can be converted at this size in the browser, because other formats must be loaded into memory. For other big files use QGIS or ogr2ogr on your computer.'
+        );
+      }
+
       let filesToProcess: File[] = [];
 
       const lowerName = file.name.toLowerCase();
@@ -273,32 +329,31 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
           description="Instantly convert GIS files online. 100% free, client-side converter supporting Shapefile, GeoJSON, KML, GeoPackage, CSV, GPX, FlatGeobuf, DXF, GML, and more."
           keywords="GIS converter, convert Shapefile to GeoJSON, GeoJSON to KML, KML to Shapefile, GIS file converter online, convert to GPX, convert to FlatGeobuf"
           path="/converter"
+          structuredData={buildSoftwareApplicationSchema({ name: 'GIS Format Converter', path: '/converter', description: 'Convert Shapefile, GeoJSON, KML, GeoPackage, CSV, GPX and more in your browser. Handles very large files.' })}
         />
       )}
 
-      <div style={articleStyle}>
-        <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
-          <h1 style={{ ...h1Style, marginBottom: '0.75rem' }}>{pair ? `${pair.from} to ${pair.to} Converter` : 'GIS File Converter'}</h1>
-          <p style={{ fontSize: '1rem', color: 'var(--text-muted)', maxWidth: '600px', margin: '0 auto', lineHeight: 1.6 }}>
-            {pair ? pair.intro + ' ' : 'Upload your spatial data and convert it to another format instantly. '}
-            Processing happens entirely in your browser. Your data is never uploaded to a server.
-          </p>
-        </header>
-
+      <div className="conv-page">
         {/* Tool Card */}
-        <div className="card" style={{ maxWidth: '600px', margin: '0 auto' }}>
+        <div className="md-hero-card conv-card">
+          <div className="conv-head">
+            <div>
+              <h1 className="md-page-title" style={{ fontSize: 'clamp(1.6rem, 4vw, 2rem)' }}>{pair ? `${pair.from} to ${pair.to} Converter` : 'GIS File Converter'}</h1>
+              <p className="md-lede">
+                {pair ? pair.intro + ' ' : 'Upload your spatial data and convert between 17 vector formats instantly in your browser. '}
+                Your files are never uploaded to a server.
+              </p>
+            </div>
+            <span className="md-badge teal"><span className="md-dot" aria-hidden="true" /> 17 formats · GDAL Wasm</span>
+          </div>
+
           <div
             onDragOver={handleDragOver}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
+            className="conv-drop"
             style={{
-              border: '2px dashed var(--border-color)',
-              borderRadius: '0.5rem',
-              padding: '2rem 1rem',
-              textAlign: 'center',
-              cursor: 'pointer',
-              backgroundColor: file ? 'var(--accent-soft)' : 'var(--bg-hover)',
-              transition: 'background-color 0.2s',
+              backgroundColor: file ? 'var(--accent-soft)' : undefined,
             }}
           >
             <input
@@ -324,8 +379,9 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
             )}
           </div>
 
-          <div style={{ marginTop: '1.5rem' }}>
-            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
+          <div className="conv-grid">
+          <div>
+            <label className="conv-label">
               Convert To
             </label>
             <select
@@ -360,19 +416,13 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
               </optgroup>
             </select>
             
-            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem', fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-              <Info style={{ width: '0.9rem', height: '0.9rem', flexShrink: 0, marginTop: '0.1rem' }} />
-              <span>
-                <strong>Projection Note:</strong> Desktop and database formats (Shapefile, GeoPackage, GML, DXF and others) keep your original coordinate system. GeoJSON, Google Earth (KML), GPX, and GeoRSS are always reprojected to WGS84 (lon/lat), as those formats require.
-              </span>
-            </div>
           </div>
 
           <button
             onClick={handleConvert}
             disabled={!file || status === 'loading' || status === 'converting'}
             className="btn-primary"
-            style={{ width: '100%', marginTop: '1.5rem', padding: '0.75rem' }}
+            style={{ width: '100%', padding: '0.75rem 1.25rem' }}
           >
             {status === 'loading' || status === 'converting' ? (
               <>
@@ -383,6 +433,29 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
               'Convert File'
             )}
           </button>
+          </div>
+
+            <div className="conv-note">
+              <Info style={{ width: '0.9rem', height: '0.9rem', flexShrink: 0, marginTop: '0.1rem' }} />
+              <span>
+                <strong>Projection Note:</strong> Desktop and database formats (Shapefile, GeoPackage, GML, DXF and others) keep your original coordinate system. GeoJSON, Google Earth (KML), GPX, and GeoRSS are always reprojected to WGS84 (lon/lat), as those formats require.
+              </span>
+            </div>
+
+          {status === 'converting' && progressText && (
+            <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              <div style={{ width: '100%', backgroundColor: 'var(--bg-hover)', height: '8px', borderRadius: '4px', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPct}%`, backgroundColor: 'var(--accent-color)', height: '100%', transition: 'width 0.3s ease' }} />
+              </div>
+              <p style={{ margin: '0.5rem 0 0 0' }}>{progressText}</p>
+              <p style={{ margin: '0.25rem 0 0 0' }}>Large file mode: keep this tab open until the download appears.</p>
+            </div>
+          )}
+          {status === 'done' && progressLog.length > 0 && (
+            <ul style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-muted)', paddingLeft: '1.1rem' }}>
+              {progressLog.map((m, i) => <li key={i}>{m}</li>)}
+            </ul>
+          )}
 
           {status === 'error' && (
             <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: 'var(--danger-soft)', color: 'var(--danger-color)', borderRadius: '0.375rem', display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.85rem', lineHeight: 1.5 }}>
@@ -408,8 +481,10 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
           )}
         </div>
 
+        <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
+
         {/* SEO Content */}
-        <div style={{ maxWidth: '800px', margin: '4rem auto 0 auto' }}>
+        <div className="conv-editorial">
           {pair && (
             <>
               <section style={sectionStyle}>
@@ -442,7 +517,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
             <p style={{ fontSize: '0.95rem', lineHeight: 1.75, color: 'var(--text-main)' }}>
               Our GIS converter makes it incredibly easy to transform spatial data between different formats. Whether you need to convert a Shapefile to GeoJSON for a web application, or a KML file to a Shapefile for desktop GIS software, this tool handles it all instantly.
             </p>
-            <ol style={{ ...ulStyle, paddingLeft: '1.5rem', fontSize: '0.95rem' }}>
+            <ol className="conv-steps">
               <li>Select your source file. If uploading a Shapefile or MapInfo TAB, make sure it is zipped (.zip) and contains all necessary companion files.</li>
               <li>Choose your desired output format from the dropdown menu.</li>
               <li>Click <strong>Convert File</strong>. Our engine will parse the geometry and attributes and build your new file in seconds.</li>
@@ -454,7 +529,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
             <p style={{ fontSize: '0.95rem', lineHeight: 1.75, color: 'var(--text-main)' }}>
               You can convert to 17 vector output formats, powered by the industry-standard GDAL library:
             </p>
-            <ul style={ulStyle}>
+            <ul className="conv-fmt-list">
               <li><strong>ESRI Shapefile</strong> — The universal standard for desktop GIS.</li>
               <li><strong>GeoJSON</strong> — The modern format for web mapping and APIs.</li>
               <li><strong>Google Earth KML</strong> — Perfect for viewing data in Google Earth.</li>

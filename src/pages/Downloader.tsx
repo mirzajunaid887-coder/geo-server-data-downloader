@@ -30,7 +30,9 @@ import {
   Plus,
 } from 'lucide-react';
 import JSZip from 'jszip';
-import { SEO } from '../components/SEO';
+import { SEO, buildSoftwareApplicationSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 import { articleStyle, h1Style, h2Style, sectionStyle, ulStyle, linkStyle } from './Privacy';
 
 const MapView = React.lazy(() =>
@@ -573,18 +575,10 @@ export const Downloader: React.FC = () => {
         description="Paste an ArcGIS FeatureServer, MapServer or WFS URL, preview the layer, and export every feature as Shapefile, GeoJSON, KML, GeoPackage or CSV. Free, no signup."
         keywords="ArcGIS downloader, FeatureServer export, GIS layer exporter, download GIS data"
         path="/download"
+        structuredData={buildSoftwareApplicationSchema({ name: 'ArcGIS REST & WFS Data Downloader', path: '/download', description: 'Load an ArcGIS FeatureServer, MapServer or WFS layer, preview it and export every feature as Shapefile, GeoJSON, KML, GeoPackage or CSV.' })}
       />
 
-<h1
-        style={{
-          fontSize: '1rem',
-          fontWeight: 800,
-          margin: '0.45rem 1rem 0',
-          color: 'var(--text-main)',
-        }}
-      >
-        ArcGIS REST &amp; WFS Data Downloader
-      </h1>
+<h1 className="dl-title">ArcGIS REST &amp; WFS Data Downloader</h1>
 
       {/* Main Tool UI (Locked to viewport height) */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -615,9 +609,10 @@ export const Downloader: React.FC = () => {
               <div
                 style={{
                   display: 'flex',
-                  backgroundColor: 'var(--bg-hover)',
-                  padding: '0.2rem',
-                  borderRadius: '0.375rem',
+                  backgroundColor: 'var(--surface-low)',
+                  border: '1px solid var(--border-color)',
+                  padding: '0.25rem',
+                  borderRadius: 'var(--radius-lg)',
                   gap: '0.25rem',
                 }}
               >
@@ -630,10 +625,10 @@ export const Downloader: React.FC = () => {
                     fontSize: '0.75rem',
                     fontWeight: 600,
                     backgroundColor:
-                      activeTab === 'url' ? 'var(--accent-color)' : 'transparent',
-                    color: activeTab === 'url' ? '#fff' : 'var(--text-muted)',
-                    border: 'none',
-                    borderRadius: '0.25rem',
+                      activeTab === 'url' ? 'var(--bg-card)' : 'transparent',
+                    color: activeTab === 'url' ? 'var(--accent-color)' : 'var(--text-muted)',
+                    border: activeTab === 'url' ? '1px solid var(--border-color)' : '1px solid transparent',
+                    borderRadius: 'var(--radius-md)',
                     cursor: 'pointer',
                   }}
                 >
@@ -648,10 +643,10 @@ export const Downloader: React.FC = () => {
                     fontSize: '0.75rem',
                     fontWeight: 600,
                     backgroundColor:
-                      activeTab === 'search' ? 'var(--accent-color)' : 'transparent',
-                    color: activeTab === 'search' ? '#fff' : 'var(--text-muted)',
-                    border: 'none',
-                    borderRadius: '0.25rem',
+                      activeTab === 'search' ? 'var(--bg-card)' : 'transparent',
+                    color: activeTab === 'search' ? 'var(--accent-color)' : 'var(--text-muted)',
+                    border: activeTab === 'search' ? '1px solid var(--border-color)' : '1px solid transparent',
+                    borderRadius: 'var(--radius-md)',
                     cursor: 'pointer',
                   }}
                 >
@@ -667,10 +662,9 @@ export const Downloader: React.FC = () => {
                   <label
                     style={{
                       display: 'block',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      color: 'var(--text-muted)',
-                      textTransform: 'uppercase',
+                      fontSize: '0.75rem',
+                      fontWeight: 500,
+                      color: 'var(--text-main)',
                     }}
                   >
                     ArcGIS REST URL (FeatureServer / MapServer) or WFS
@@ -1138,6 +1132,10 @@ export const Downloader: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      <div style={{ maxWidth: '46rem', width: '100%', margin: '2rem auto 0', padding: '0 0.5rem' }}>
+        <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
       </div>
 
       {/* Explanatory content — helps search engines and reviewers understand the page */}

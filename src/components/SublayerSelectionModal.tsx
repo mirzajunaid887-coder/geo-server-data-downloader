@@ -104,7 +104,7 @@ export const SublayerSelectionModal: React.FC<SublayerModalProps> = ({
                 fontSize: '0.7rem',
                 fontWeight: 700,
                 color: 'var(--text-muted)',
-                textTransform: 'uppercase',
+                
               }}
             >
               {selectedIds.length} of {sublayers.length} selected

@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { Link } from 'react-router-dom';
 import { UploadCloud, FileType, CheckCircle, AlertCircle, Loader2, Download, Info, ShieldCheck, Package, XCircle } from 'lucide-react';
-import { SEO, buildBreadcrumbSchema, buildFaqSchema } from '../components/SEO';
+import { SEO, buildBreadcrumbSchema, buildFaqSchema, buildSoftwareApplicationSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 import { articleStyle, h1Style, sectionStyle, h2Style, ulStyle, linkStyle } from './Privacy';
 import { parseGeoPdf, GeoPdfError, type GeoPdfInfo, type GeoViewport } from '../services/geopdf/parse';
 import { convertViewport, openPdf, maxDpiFor, outputSize, type ConvertResult } from '../services/geopdf/convert';
@@ -145,13 +147,14 @@ export const GeoPdfToGeoTiff: React.FC = () => {
         keywords="GeoPDF to GeoTIFF, convert GeoPDF to GeoTIFF, GeoPDF converter, PDF to GeoTIFF, georeferenced PDF to TIFF, ArcGIS PDF to GeoTIFF, GeoPDF online, multi page GeoPDF"
         path="/geopdf-to-geotiff"
         structuredData={[
+          buildSoftwareApplicationSchema({ name: 'GeoPDF to GeoTIFF Converter', path: '/geopdf-to-geotiff', description: 'Convert a georeferenced GeoPDF into GeoTIFF rasters in your browser. Free, private, no upload.' }),
           buildBreadcrumbSchema([{ name: 'Home', path: '/' }, { name: 'GeoPDF to GeoTIFF', path: '/geopdf-to-geotiff' }]),
           buildFaqSchema(FAQS.map((f) => ({ question: f.q, answer: f.a }))),
         ]}
       />
-      <div style={articleStyle}>
+      <div style={{ ...articleStyle, maxWidth: '64rem' }}>
         <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
-          <h1 style={{ ...h1Style, marginBottom: '0.75rem' }}>GeoPDF to GeoTIFF Converter</h1>
+          <h1 className="md-page-title" style={{ marginBottom: '0.75rem' }}>GeoPDF to GeoTIFF Converter</h1>
           <p style={{ fontSize: '1rem', color: 'var(--text-muted)', maxWidth: '620px', margin: '0 auto', lineHeight: 1.6 }}>
             Turn a georeferenced PDF map into GeoTIFFs that sit in the same place and use the same projection.
             Choose pages and insets, or convert everything at once. It all happens in your browser, so your PDF is never uploaded.
@@ -323,7 +326,11 @@ export const GeoPdfToGeoTiff: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ maxWidth: '800px', margin: '4rem auto 0 auto' }}>
+        <div style={{ maxWidth: '680px', margin: '1.5rem auto 0' }}>
+          <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
+        </div>
+
+        <div style={{ maxWidth: '800px', margin: '3rem auto 0 auto' }}>
           <section style={sectionStyle}>
             <h2 style={h2Style}>How to convert a GeoPDF to a GeoTIFF</h2>
             <ol style={{ ...ulStyle, paddingLeft: '1.5rem', fontSize: '0.95rem' }}>

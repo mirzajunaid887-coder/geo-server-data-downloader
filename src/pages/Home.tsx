@@ -1,7 +1,9 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Globe, Compass, ArrowRight, Zap, Database } from 'lucide-react';
-import { SEO, buildFaqSchema } from '../components/SEO';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Link2, Search, Map as MapIcon, Download, ArrowRight, ShieldCheck, Layers, Globe2, FileImage, MapPinned, RefreshCw, Plus, Minus } from 'lucide-react';
+import { SEO, buildFaqSchema, buildSoftwareApplicationSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 
 const FAQS: { q: string; a: string }[] = [
   {
@@ -39,128 +41,240 @@ const GUIDES: { slug: string; title: string }[] = [
   { slug: 'understanding-coordinate-systems-and-projections', title: 'Coordinate systems and projections explained' },
 ];
 
-const muted: React.CSSProperties = { fontSize: '0.9rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.65 };
-const sectionTitle: React.CSSProperties = { fontSize: '1.4rem', fontWeight: 800, margin: '0 0 1rem', color: 'var(--text-main)' };
-const wrap: React.CSSProperties = { maxWidth: '1000px', margin: '0 auto', width: '100%', padding: '0 1rem', boxSizing: 'border-box' };
+const SAMPLE_URL =
+  'https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Counties_Generalized_Boundaries/FeatureServer/0';
+
+const STEPS = [
+  {
+    icon: Link2,
+    title: 'Add a layer',
+    meta: '.../FeatureServer/0 or .../wfs',
+    text: 'Paste the service URL, or search public ArcGIS Online layers. For a WFS service you choose which feature types to load.',
+  },
+  {
+    icon: MapIcon,
+    title: 'Check metadata & map',
+    meta: 'Geometry · CRS · Fields',
+    text: 'The layer appears on the map with its geometry type, coordinate system and attribute table available before you export.',
+  },
+  {
+    icon: Download,
+    title: 'Export locally',
+    meta: 'GPKG · SHP · GeoJSON · CSV',
+    text: 'The tool requests the layer’s object IDs, downloads features in pages of 200, and converts them in your browser with GDAL compiled to WebAssembly.',
+  },
+];
 
 export const Home: React.FC = () => {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<'url' | 'search'>('url');
+  const [url, setUrl] = useState('');
+  const [query, setQuery] = useState('');
+
+  const loadLayer = (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = url.trim();
+    navigate(v ? `/download?url=${encodeURIComponent(v)}` : '/download');
+  };
+  const searchDatasets = (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = query.trim();
+    navigate(v ? `/discover?q=${encodeURIComponent(v)}` : '/discover');
+  };
+
   return (
     <>
       <SEO
         path="/"
         title="Download ArcGIS REST & WFS Data — Free Online Tool"
         description="Free browser-based tool to download ArcGIS FeatureServer, MapServer and WFS layers as Shapefile, GeoJSON, KML, GeoPackage or CSV. No signup, no upload."
-        structuredData={buildFaqSchema(FAQS.map((f) => ({ question: f.q, answer: f.a })))}
+        structuredData={[
+          buildSoftwareApplicationSchema({ path: '/' }),
+          buildFaqSchema(FAQS.map((f) => ({ question: f.q, answer: f.a }))),
+        ]}
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem', padding: '1rem 0 2rem' }}>
+      <div className="home">
         {/* Hero */}
-        <div style={{ textAlign: 'center', maxWidth: '48rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem', padding: '0 0.5rem', boxSizing: 'border-box' }}>
-          <h1 style={{ fontSize: 'clamp(1.75rem, 6vw, 2.75rem)', fontWeight: 800, letterSpacing: '-0.025em', margin: 0, color: 'var(--text-main)', lineHeight: 1.15 }}>
-            Download ArcGIS REST and WFS data as Shapefile, GeoJSON or GeoPackage
-          </h1>
-          <p style={{ fontSize: 'clamp(0.95rem, 2.5vw, 1.125rem)', color: 'var(--text-muted)', margin: 0, lineHeight: 1.6 }}>
-            Paste a FeatureServer, MapServer or WFS URL, preview the layer on a map, inspect its fields, and export every feature. It is free, needs no account, and the conversion happens in your browser.
-          </p>
-        </div>
-
-        {/* Main workflow cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '2rem', ...wrap }}>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1.5rem', borderLeft: '4px solid var(--accent-color)', boxSizing: 'border-box', width: '100%' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ padding: '0.75rem', borderRadius: '0.5rem', backgroundColor: 'rgba(79, 70, 229, 0.1)', color: 'var(--accent-color)' }}>
-                  <Globe style={{ width: '1.5rem', height: '1.5rem' }} />
-                </div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Direct URL Downloader</h2>
-              </div>
-              <p style={muted}>
-                Paste an ArcGIS REST FeatureServer or MapServer endpoint, or a WFS service URL. Preview the layer on the map, review its attributes, identify features and download the data.
-              </p>
+        <section className="home-hero" aria-labelledby="home-title">
+          <div className="home-hero-copy">
+            <div className="home-badges">
+              <span className="md-badge teal"><span className="md-dot" />100% client-side GDAL Wasm</span>
+              <span className="md-badge cyan">ArcGIS REST &amp; WFS</span>
             </div>
-            <Link to="/download" className="btn-primary" style={{ width: '100%', justifyContent: 'center', boxSizing: 'border-box' }}>
-              Launch Downloader <ArrowRight style={{ width: '1rem', height: '1rem' }} />
-            </Link>
+            <h1 id="home-title" className="md-page-title">
+              Download ArcGIS REST and WFS data as Shapefile, GeoJSON or GeoPackage
+            </h1>
+            <p className="md-lede">
+              Paste a FeatureServer, MapServer or WFS URL, preview the layer on a map, inspect its fields, and export every feature. It is free, needs no account, and the conversion happens in your browser.
+            </p>
+
+            <div className="md-hero-card home-tool">
+              <div className="home-tabs" role="tablist" aria-label="Start with">
+                <button type="button" role="tab" aria-selected={tab === 'url'} className={tab === 'url' ? 'on' : ''} onClick={() => setTab('url')}>
+                  <Link2 /> Paste service URL
+                </button>
+                <button type="button" role="tab" aria-selected={tab === 'search'} className={tab === 'search' ? 'on' : ''} onClick={() => setTab('search')}>
+                  <Search /> Search ArcGIS Online
+                </button>
+              </div>
+
+              {tab === 'url' ? (
+                <form onSubmit={loadLayer} className="home-form">
+                  <label className="home-input">
+                    <Link2 aria-hidden="true" />
+                    <span className="sr-only">ArcGIS REST or WFS service URL</span>
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="https://services.arcgis.com/.../FeatureServer/0"
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button type="submit" className="btn-primary home-go">Load layer</button>
+                </form>
+              ) : (
+                <form onSubmit={searchDatasets} className="home-form">
+                  <label className="home-input">
+                    <Search aria-hidden="true" />
+                    <span className="sr-only">Search ArcGIS Online datasets</span>
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search parcels, zoning, flood zones, county boundaries..."
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button type="submit" className="home-go home-go-cyan">Search datasets</button>
+                </form>
+              )}
+
+              <div className="home-meta">
+                <span>
+                  Sample:{' '}
+                  <Link to={`/download?url=${encodeURIComponent(SAMPLE_URL)}`} className="md-badge cyan">USA Counties</Link>
+                </span>
+                <span className="mono">GPKG · SHP · GeoJSON · CSV · KML · GPX</span>
+              </div>
+            </div>
+
+            <ul className="home-trust">
+              <li><ShieldCheck /> No backend upload</li>
+              <li><Layers /> Bypasses the 1,000-record cap</li>
+              <li><Globe2 /> WGS84 &amp; native WFS CRS</li>
+            </ul>
           </div>
 
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1.5rem', borderLeft: '4px solid #059669', boxSizing: 'border-box', width: '100%' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ padding: '0.75rem', borderRadius: '0.5rem', backgroundColor: 'rgba(5, 150, 105, 0.1)', color: '#059669' }}>
-                  <Compass style={{ width: '1.5rem', height: '1.5rem' }} />
-                </div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>ArcGIS Online Discovery</h2>
-              </div>
-              <p style={muted}>
-                Search public vector datasets, parcels, boundaries and feature layers hosted on ArcGIS Online without needing a service URL first.
-              </p>
-            </div>
-            <Link to="/discover" className="btn-primary" style={{ width: '100%', justifyContent: 'center', backgroundColor: '#059669', boxSizing: 'border-box' }}>
-              Open Discovery Tool <ArrowRight style={{ width: '1rem', height: '1rem' }} />
-            </Link>
-          </div>
-        </div>
+          <figure className="home-hero-art">
+            <img
+              src="/images/hero-layers.webp"
+              width={1200}
+              height={896}
+              alt="Isometric illustration of stacked map layers: parcels and roads on a satellite basemap with highlighted features"
+              fetchPriority="high"
+            />
+            <figcaption>
+              <span>Multi-layer inspection</span>
+              <span className="mono">200 IDs / page · Local GDAL</span>
+            </figcaption>
+          </figure>
+        </section>
 
         {/* How it works */}
-        <section style={wrap} aria-labelledby="how-it-works">
-          <h2 id="how-it-works" style={sectionTitle}>How it works</h2>
-          <ol style={{ ...muted, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            <li><strong>Add a layer.</strong> Paste the service URL (for example <code>.../FeatureServer/0</code> or <code>.../wfs</code>). For a WFS service you choose which feature types to load.</li>
-            <li><strong>Check the data.</strong> The layer appears on the map, with its geometry type, coordinate system and attribute table available before you export.</li>
-            <li><strong>Export.</strong> The tool requests the layer&rsquo;s object IDs, downloads the features in small pages of 200, and converts them in your browser to GeoPackage, Shapefile, GeoJSON, CSV, KML or GPX.</li>
-          </ol>
-          <p style={{ ...muted, marginTop: '0.75rem' }}>
-            Coordinates are exported in WGS84 (longitude/latitude) for ArcGIS layers, and WFS layers keep the coordinate system the server reports. Attribute values are exported as the server returns them. For a deeper explanation, read our guide to <Link to="/blog/understanding-coordinate-systems-and-projections" style={{ color: 'var(--accent-color)' }}>coordinate systems and projections</Link>.
-          </p>
-        </section>
-
-        {/* Feature highlights */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border-color)', ...wrap }}>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <Database style={{ width: '2rem', height: '2rem', color: 'var(--accent-color)' }} />
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0 }}>ArcGIS REST and WFS</h3>
-            <p style={muted}>Load FeatureServer and MapServer layers, ArcGIS Online items, and WFS 1.0.0 to 2.0.0 feature types in one place.</p>
+        <section className="home-section" aria-labelledby="how-it-works">
+          <div className="home-section-head">
+            <div>
+              <h2 id="how-it-works" className="md-section-title">How it works</h2>
+              <p className="md-lede" style={{ marginTop: '0.25rem' }}>From service endpoint to GIS-ready file in three direct steps.</p>
+            </div>
+            <span className="mono home-note">Zero server storage</span>
           </div>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <Compass style={{ width: '2rem', height: '2rem', color: 'var(--accent-color)' }} />
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0 }}>Metadata first</h3>
-            <p style={muted}>Inspect spatial reference, geometry type, extent and field definitions before you spend time downloading.</p>
-          </div>
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <Zap style={{ width: '2rem', height: '2rem', color: 'var(--accent-color)' }} />
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0 }}>Private by design</h3>
-            <p style={muted}>There is no backend. Your browser talks directly to the data provider, and conversion happens locally.</p>
-          </div>
-        </div>
-
-        {/* Guides */}
-        <section style={wrap} aria-labelledby="guides">
-          <h2 id="guides" style={sectionTitle}>Guides for working with GIS services</h2>
-          <ul style={{ ...muted, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {GUIDES.map((g) => (
-              <li key={g.slug}>
-                <Link to={`/blog/${g.slug}`} style={{ color: 'var(--accent-color)' }}>{g.title}</Link>
+          <ol className="home-steps">
+            {STEPS.map(({ icon: Icon, title, meta, text }, i) => (
+              <li key={title} className="md-tool-card home-step">
+                <div className="home-step-head">
+                  <span className={`home-icon ${i === 2 ? 'teal' : 'cyan'}`}><Icon /></span>
+                  <div>
+                    <h3>{title}</h3>
+                    <span className="mono">{meta}</span>
+                  </div>
+                </div>
+                <p>{text}</p>
               </li>
             ))}
-          </ul>
-          <p style={{ ...muted, marginTop: '0.75rem' }}>
-            Looking for a specific dataset? Browse <Link to="/data" style={{ color: 'var(--accent-color)' }}>parcel data by city</Link> and the guides for zoning, flood zones, building footprints, Census boundaries and roads, or convert a map PDF with the <Link to="/geopdf-to-geotiff" style={{ color: 'var(--accent-color)' }}>GeoPDF to GeoTIFF converter</Link>. More in the <Link to="/blog" style={{ color: 'var(--accent-color)' }}>blog</Link> and the <Link to="/documentation" style={{ color: 'var(--accent-color)' }}>documentation</Link>.
+          </ol>
+          <p className="home-prose">
+            Coordinates are exported in WGS84 (longitude/latitude) for ArcGIS layers, and WFS layers keep the coordinate system the server reports. Attribute values are exported as the server returns them. For a deeper explanation, read our guide to{' '}
+            <Link to="/blog/understanding-coordinate-systems-and-projections" className="md-link">coordinate systems and projections</Link>.
           </p>
         </section>
 
+        {/* Tools + guides */}
+        <section className="home-split">
+          <div aria-labelledby="tools-title">
+            <h2 id="tools-title" className="md-section-title">Specialized GIS tools</h2>
+            <div className="home-stack">
+              <Link to="/geopdf-to-geotiff" className="md-tool-card">
+                <h3><FileImage /> GeoPDF to GeoTIFF Converter</h3>
+                <p>Convert USGS and municipal geospatial PDF maps into georeferenced raster GeoTIFFs in your browser.</p>
+                <span className="md-link">Open GeoPDF converter <ArrowRight /></span>
+              </Link>
+              <Link to="/data" className="md-tool-card">
+                <h3><MapPinned /> Parcel Data by City &amp; County</h3>
+                <p>Browse checked public endpoints for US parcels, with the fields, coverage and caveats noted for each.</p>
+                <span className="md-link">Browse parcel directory <ArrowRight /></span>
+              </Link>
+              <Link to="/converter" className="md-tool-card">
+                <h3><RefreshCw /> GIS File Converter</h3>
+                <p>Convert files you already have between Shapefile, GeoJSON, KML, GeoPackage, CSV, GPX and more.</p>
+                <span className="md-link">Open converter <ArrowRight /></span>
+              </Link>
+            </div>
+          </div>
+
+          <div aria-labelledby="guides">
+            <div className="home-guides-head">
+              <h2 id="guides" className="md-section-title">Guides for working with GIS services</h2>
+              <Link to="/blog" className="md-link">View all guides</Link>
+            </div>
+            <ul className="home-stack home-guides">
+              {GUIDES.map((g) => (
+                <li key={g.slug}>
+                  <Link to={`/blog/${g.slug}`} className="md-tool-card">
+                    <strong>{g.title}</strong>
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="home-prose">
+              Looking for a specific dataset? Browse <Link to="/data" className="md-link">parcel data by city</Link> and the guides for zoning, flood zones, building footprints, Census boundaries and roads. More in the <Link to="/blog" className="md-link">blog</Link> and the <Link to="/documentation" className="md-link">documentation</Link>.
+            </p>
+          </div>
+        </section>
+
+        {/* Advertisement: editorial zone only, below the tool and guides */}
+        <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
+
         {/* FAQ */}
-        <section style={wrap} aria-labelledby="faq">
-          <h2 id="faq" style={sectionTitle}>Frequently asked questions</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <section className="home-faq" aria-labelledby="faq">
+          <h2 id="faq" className="md-section-title">Frequently asked questions</h2>
+          <div className="home-stack">
             {FAQS.map((f) => (
-              <details key={f.q} className="card" style={{ padding: '0.9rem 1.1rem' }}>
-                <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>{f.q}</summary>
-                <p style={{ ...muted, marginTop: '0.6rem' }}>{f.a}</p>
+              <details key={f.q} className="home-faq-item">
+                <summary>
+                  <span>{f.q}</span>
+                  <Plus className="plus" aria-hidden="true" />
+                  <Minus className="minus" aria-hidden="true" />
+                </summary>
+                <p>{f.a}</p>
               </details>
             ))}
           </div>
-          <p style={{ ...muted, marginTop: '1rem' }}>
-            Built and maintained by Muhammad Junaid Baig. Questions or corrections? See the <Link to="/about" style={{ color: 'var(--accent-color)' }}>about page</Link> or <Link to="/contact" style={{ color: 'var(--accent-color)' }}>contact us</Link>.
+          <p className="home-prose">
+            Built and maintained by Muhammad Junaid Baig. Questions or corrections? See the <Link to="/about" className="md-link">about and contact page</Link>.
           </p>
         </section>
       </div>

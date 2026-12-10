@@ -25,7 +25,7 @@ export const Blog: React.FC = () => {
         }}
       />
 
-      <div style={articleStyle}>
+      <div style={{ ...articleStyle, maxWidth: '72rem' }}>
         <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
           <div
             style={{

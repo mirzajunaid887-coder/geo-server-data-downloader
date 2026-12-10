@@ -113,7 +113,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
     >
       <div
         style={{
-          backgroundColor: '#111827',
+          backgroundColor: 'var(--bg-card)',
           border: '1px solid var(--border-color)',
           borderRadius: isMobile ? '1rem 1rem 0 0' : '0.5rem',
           width: '100%',
@@ -123,7 +123,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          color: '#f3f4f6',
+          color: 'var(--text-main)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -163,7 +163,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
             style={{
               background: 'none',
               border: 'none',
-              color: '#9ca3af',
+              color: 'var(--text-muted)',
               cursor: 'pointer',
             }}
           >
@@ -188,7 +188,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
                 fontSize: '0.75rem',
                 fontWeight: 700,
                 color: 'var(--text-muted)',
-                textTransform: 'uppercase',
+                
                 marginBottom: '0.4rem',
               }}
             >
@@ -200,10 +200,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
               style={{
                 width: '100%',
                 padding: '0.5rem',
-                backgroundColor: '#1f2937',
+                backgroundColor: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
                 borderRadius: '0.375rem',
-                color: '#f3f4f6',
+                color: 'var(--text-main)',
                 fontSize: '0.85rem',
               }}
             >
@@ -229,7 +229,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
                   fontSize: '0.75rem',
                   fontWeight: 700,
                   color: 'var(--text-muted)',
-                  textTransform: 'uppercase',
+                  
                 }}
               >
                 Select Layers ({selectedLayerIds.length} of {layers.length})
@@ -262,7 +262,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
                 border: '1px solid var(--border-color)',
                 padding: '0.5rem',
                 borderRadius: '0.375rem',
-                backgroundColor: '#1f2937',
+                backgroundColor: 'var(--bg-input)',
               }}
             >
               {layers.map((layer) => (
@@ -303,8 +303,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
               alignItems: 'flex-start',
               gap: '0.5rem',
               fontSize: '0.7rem',
-              color: '#9ca3af',
-              backgroundColor: 'rgba(59, 130, 246, 0.08)',
+              color: 'var(--text-muted)',
+              backgroundColor: 'var(--secondary-soft)',
               padding: '0.5rem 0.6rem',
               borderRadius: '0.375rem',
             }}
@@ -331,8 +331,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
                 alignItems: 'center',
                 gap: '0.5rem',
                 fontSize: '0.75rem',
-                color: '#ef4444',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                color: 'var(--danger-color)',
+                backgroundColor: 'var(--danger-soft)',
                 padding: '0.5rem',
                 borderRadius: '0.375rem',
               }}
@@ -353,7 +353,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
             gap: '0.5rem',
             padding: '1rem',
             borderTop: '1px solid var(--border-color)',
-            backgroundColor: '#1f2937',
+            backgroundColor: 'var(--bg-input)',
             flexShrink: 0,
           }}
         >
@@ -363,7 +363,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
             style={{
               backgroundColor: 'transparent',
               border: '1px solid var(--border-color)',
-              color: '#d1d5db',
+              color: 'var(--text-muted)',
               padding: '0.5rem 1rem',
               borderRadius: '0.375rem',
               fontSize: '0.8rem',

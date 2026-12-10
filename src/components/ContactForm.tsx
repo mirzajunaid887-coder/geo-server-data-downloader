@@ -10,8 +10,10 @@ const fieldStyle: React.CSSProperties = {
   padding: '10px 12px',
   marginTop: 6,
   marginBottom: 16,
-  border: '1px solid #cbd5e1',
-  borderRadius: 6,
+  border: '1px solid var(--border-color)',
+  background: 'var(--bg-input)',
+  color: 'var(--text-main)',
+  borderRadius: 8,
   font: 'inherit',
   boxSizing: 'border-box',
 };
@@ -118,9 +120,10 @@ export default function ContactForm({ fallbackEmail }: Props) {
         style={{
           padding: '10px 20px',
           border: 'none',
-          borderRadius: 6,
-          background: '#2563eb',
-          color: '#fff',
+          borderRadius: 8,
+          background: 'var(--accent-fill)',
+          color: 'var(--on-accent)',
+          fontWeight: 600,
           font: 'inherit',
           cursor: status === 'sending' ? 'wait' : 'pointer',
         }}
@@ -129,7 +132,7 @@ export default function ContactForm({ fallbackEmail }: Props) {
       </button>
 
       {status === 'error' && (
-        <p role="alert" style={{ color: '#b91c1c', marginTop: 12 }}>
+        <p role="alert" style={{ color: 'var(--danger-color)', marginTop: 12 }}>
           {error} You can also email{' '}
           <a href={`mailto:${fallbackEmail}`} style={linkStyle}>
             {fallbackEmail}

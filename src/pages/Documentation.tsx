@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SEO, buildFaqSchema } from '../components/SEO';
+import { SEO, buildFaqSchema, buildSoftwareApplicationSchema, buildBreadcrumbSchema } from '../components/SEO';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 import {
   articleStyle,
   h1Style,
@@ -18,7 +20,9 @@ export const Documentation: React.FC = () => {
         description="Step-by-step guide to loading ArcGIS REST and WFS services, discovering ArcGIS Online datasets, exporting layers, and converting GIS files between formats, with troubleshooting tips."
         keywords="ArcGIS download guide, WFS tutorial, GIS export documentation, convert FeatureServer to Shapefile, download ArcGIS layer, gisblogs, Blogs For GIS, Geo-Informatics"
         path="/documentation"
-        structuredData={buildFaqSchema([
+        structuredData={[
+          buildBreadcrumbSchema([{ name: 'Home', path: '/' }, { name: 'Documentation & Guides', path: '/documentation' }]),
+          buildFaqSchema([
           {
             question: 'How do I download an ArcGIS REST service as a Shapefile?',
             answer:
@@ -39,11 +43,13 @@ export const Documentation: React.FC = () => {
             answer:
               'No. All processing happens in your browser using WebAssembly. Nothing is uploaded to any server we control.',
           },
-        ])}
+        ]),
+        ]}
       />
 
-      <article style={articleStyle}>
-        <h1 style={h1Style}>Documentation &amp; User Guide</h1>
+      <div className="docs-layout">
+      <article style={{ ...articleStyle, margin: 0, padding: 0, maxWidth: 'none' }}>
+        <h1 className="md-page-title">Documentation &amp; User Guide</h1>
         <p
           style={{
             color: 'var(--text-muted)',
@@ -409,6 +415,21 @@ export const Documentation: React.FC = () => {
           </p>
         </section>
       </article>
+      <aside className="docs-aside" aria-label="Quick reference">
+        <div className="card docs-ref">
+          <h2 className="md-section-title" style={{ fontSize: '1rem', margin: '0 0 0.75rem' }}>Quick reference</h2>
+          <ul>
+            <li><Link to="/download">Downloader</Link><span className="mono">/download</span></li>
+            <li><Link to="/discover">ArcGIS Online Discovery</Link><span className="mono">/discover</span></li>
+            <li><Link to="/converter">GIS Converter</Link><span className="mono">/converter</span></li>
+            <li><Link to="/geopdf-to-geotiff">GeoPDF to GeoTIFF</Link><span className="mono">/geopdf-to-geotiff</span></li>
+            <li><Link to="/data">Parcel Data by City</Link><span className="mono">/data</span></li>
+            <li><Link to="/blog">Guides and articles</Link><span className="mono">/blog</span></li>
+          </ul>
+        </div>
+        <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={250} label="Advertisement" />
+      </aside>
+      </div>
     </>
   );
 };

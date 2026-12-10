@@ -5,8 +5,10 @@ import { SEO, buildBreadcrumbSchema } from '../components/SEO';
 import { DATA_TOPICS } from '../data/dataTopics';
 import { PARCEL_CITIES, cityLabel, cityPath, citiesByState } from '../data/parcelCities';
 import { DownloadNow } from '../components/data/DownloadNow';
-import { articleStyle, h1Style } from './Privacy';
+import { AdSlot } from '../components/ads/AdSlot';
+import { ADSENSE_SLOT_ID } from '../config/ads';
 
+const serviceType = (u: string) => (/FeatureServer/i.test(u) ? 'FeatureServer' : /MapServer/i.test(u) ? 'MapServer' : /wfs/i.test(u) ? 'WFS' : 'ArcGIS REST');
 const snippet = (t: string) => (t.length > 150 ? t.slice(0, 150).replace(/\s+\S*$/, '') + '…' : t);
 
 export const DataIndex: React.FC = () => {
@@ -18,6 +20,7 @@ export const DataIndex: React.FC = () => {
       : PARCEL_CITIES;
     return citiesByState(list);
   }, [q]);
+  const total = groups.reduce((n, g) => n + g.cities.length, 0);
 
   return (
     <>
@@ -28,54 +31,77 @@ export const DataIndex: React.FC = () => {
         path="/data"
         structuredData={[buildBreadcrumbSchema([{ name: 'Home', path: '/' }, { name: 'Parcel Data', path: '/data' }])]}
       />
-      <div style={articleStyle}>
-        <header style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <h1 style={{ ...h1Style, marginBottom: '0.75rem' }}>US Parcel Data by City</h1>
-          <p style={{ fontSize: '1rem', color: 'var(--text-muted)', maxWidth: '640px', margin: '0 auto', lineHeight: 1.6 }}>
+      <div className="dir">
+        <header className="md-hero-card">
+          <h1 className="md-page-title">US Parcel Data by City</h1>
+          <p className="md-lede">
             Official parcel layers from city, county and state servers, with notes on what each one covers and a one-click load into the downloader. Parcels are kept by counties in most places, so a city often leads to a county layer.
           </p>
+          <div className="dir-search">
+            <label htmlFor="city-filter" className="sr-only">Find a city, county or state</label>
+            <span className="home-input">
+              <Search aria-hidden="true" />
+              <input
+                id="city-filter"
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Filter by city, county or state (e.g. Phoenix, Maricopa County)"
+                autoComplete="off"
+              />
+            </span>
+          </div>
+          <nav className="dir-chips" aria-label="Other data topics">
+            <span className="md-pill active" aria-current="page">Parcels</span>
+            {DATA_TOPICS.filter((t) => t.slug !== 'parcel-data').map((t) => (
+              <Link key={t.slug} to={`/data/${t.slug}`} className="md-pill" style={{ textDecoration: 'none' }}>
+                {t.h1.split(':')[0].replace(/^(Free |Download |How to (find|download) )/i, '').replace(/ data$/i, '')}
+              </Link>
+            ))}
+          </nav>
         </header>
 
-        <div style={{ maxWidth: '58rem', margin: '0 auto' }}>
-          <label htmlFor="city-filter" style={{ position: 'absolute', left: '-9999px' }}>Find a city, county or state</label>
-          <div style={{ position: 'relative', maxWidth: '26rem', margin: '0 auto 1.75rem' }}>
-            <Search aria-hidden style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', width: '1rem', height: '1rem', color: 'var(--text-muted)' }} />
-            <input
-              id="city-filter"
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Find a city, county or state"
-              className="input-field"
-              style={{ width: '100%', paddingLeft: '2.25rem' }}
-            />
+        <section className="dir-table-card" aria-labelledby="dir-title">
+          <div className="dir-table-head">
+            <h2 id="dir-title">Featured county &amp; city endpoints</h2>
+            <span className="mono">{total} checked {total === 1 ? 'endpoint' : 'endpoints'}</span>
           </div>
 
-          {groups.length === 0 && (
-            <p style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-              No city matches "{q}". Try <Link to={`/discover?q=${encodeURIComponent(q.trim() + ' parcels')}&sort=views`}>searching all public ArcGIS services</Link>.
+          {groups.length === 0 ? (
+            <p className="dir-empty">
+              No city matches &quot;{q}&quot;. Try <Link to={`/discover?q=${encodeURIComponent(q.trim() + ' parcels')}&sort=views`} className="md-link">searching all public ArcGIS services</Link>.
             </p>
-          )}
-
-          {groups.map((g) => (
-            <section key={g.stateCode} aria-labelledby={`st-${g.stateCode}`} style={{ marginBottom: '1.75rem' }}>
-              <h2 id={`st-${g.stateCode}`} style={{ fontSize: '1.2rem', fontWeight: 800, margin: '0 0 0.75rem' }}>{g.state}</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 26rem), 1fr))', gap: '1rem' }}>
-                {g.cities.map((c) => (
-                  <div key={c.slug} className="card" style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                    <Link to={cityPath(c)} style={{ textDecoration: 'none', color: 'inherit', flex: '1 1 14rem', minWidth: 0 }}>
-                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 0.2rem' }}>{cityLabel(c)} parcel data</h3>
-                      {c.county && <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.4rem' }}>{c.county}</p>}
-                      <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.6, margin: 0 }}>{snippet(c.about[0] ?? '')}</p>
-                    </Link>
-                    <DownloadNow city={c} />
-                  </div>
-                ))}
+          ) : (
+            <div role="table" aria-label="Parcel data endpoints" className="dir-table">
+              <div role="row" className="dir-row dir-row-head">
+                <span role="columnheader">City / County</span>
+                <span role="columnheader">Publisher</span>
+                <span role="columnheader">Service</span>
+                <span role="columnheader">Download</span>
               </div>
-            </section>
-          ))}
+              {groups.flatMap((g) => g.cities).map((c) => (
+                <div role="row" className="dir-row" key={c.slug}>
+                  <span role="cell" className="dir-city">
+                    <Link to={cityPath(c)}><strong>{cityLabel(c)}</strong></Link>
+                    {c.county && <small>{c.county}</small>}
+                    <small className="dir-snippet">{snippet(c.about[0] ?? '')}</small>
+                  </span>
+                  <span role="cell" className="dir-pub">{c.publisher}</span>
+                  <span role="cell" className="mono dir-svc">
+                    {serviceType(c.url)}
+                    {c.checked ? <small>checked {c.checked}</small> : null}
+                  </span>
+                  <span role="cell" className="dir-action"><DownloadNow city={c} /></span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
-          <section style={{ marginTop: '2.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-color)' }}>
+        <AdSlot slotId={ADSENSE_SLOT_ID} minHeight={90} />
+
+        <div className="dir-prose">
+          <section>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>More US data guides</h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--text-muted)', lineHeight: 1.7 }}>
               Looking for a place that is not listed? Read the guides below, or search every public ArcGIS service in <Link to="/discover">Discover</Link>.
@@ -85,7 +111,7 @@ export const DataIndex: React.FC = () => {
             </ul>
           </section>
 
-          <section style={{ marginTop: '1.5rem' }}>
+          <section>
             <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>Before you use any parcel data</h2>
             <ul style={{ paddingLeft: '1.2rem', lineHeight: 1.8, fontSize: '0.92rem' }}>
               <li>Parcel lines are an index map, not a legal survey.</li>

@@ -2,6 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { APP_CONFIG } from '../config/app';
+import ContactForm from '../components/ContactForm';
+import { Mail } from 'lucide-react';
 import { articleStyle, h1Style, h2Style, sectionStyle, ulStyle, linkStyle } from './Privacy';
 
 export const About: React.FC = () => {
@@ -11,7 +13,7 @@ export const About: React.FC = () => {
   return (
     <>
       <SEO
-        title="About the Developer and the Project"
+        title="About & Contact"
         description={`Learn about ${siteName}, a comprehensive client-side GIS platform for downloading, discovering, and converting spatial data, created by Muhammad Junaid Baig.`}
         keywords="about GIS downloader, Muhammad Junaid Baig, client-side GIS tool, free geospatial data download, GIS converter"
         path="/about"
@@ -35,8 +37,9 @@ export const About: React.FC = () => {
         }}
       />
 
-      <article style={articleStyle}>
-        <h1 style={h1Style}>About {siteName}</h1>
+      <div className="about-layout">
+      <article style={{ ...articleStyle, margin: 0, padding: 0, maxWidth: 'none' }}>
+        <h1 className="md-page-title" style={{ marginBottom: '0.75rem' }}>About &amp; contact</h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
           Geo Server Data Downloader is a project I built to make working with GIS data simpler and more accessible. 
           As someone who works with geospatial data, I know how frustrating it can be to find a dataset, 
@@ -179,9 +182,7 @@ export const About: React.FC = () => {
         <section style={sectionStyle}>
           <h2 style={h2Style}>Built With Privacy in Mind</h2>
           <p>
-            Built With Privacy in Mind
-
-One of the decisions I made early in development was to keep data processing on the client side.
+            One of the decisions I made early in development was to keep data processing on the client side.
 
 Local file conversion, processing, and export run in your browser using JavaScript and WebAssembly. Files you upload for local processing are not sent to a server I control. When you load data from an external GIS service, your browser communicates directly with that service to retrieve the requested information.
 
@@ -193,7 +194,7 @@ This approach helps keep your files under your control while making the tool acc
           <h2 style={h2Style}>How It Works</h2>
           <p>
                         Geo Server Data Downloader is built with <strong>React</strong>, <strong>Vite</strong>,{' '}
-            <strong>TypeScript</strong>, <strong>Tailwind CSS</strong>, and the{' '}
+            <strong>TypeScript</strong>, and the{' '}
             <strong>ArcGIS Maps SDK for JavaScript</strong>. For data processing and format conversion, it uses  <strong>gdal3.js</strong> (a WebAssembly 
             port of the industry-standard GDAL library). The application is hosted as a static website, allowing users to access its tools without installing a desktop application.
           </p>
@@ -216,6 +217,26 @@ This approach helps keep your files under your control while making the tool acc
           </p>
         </section>
       </article>
+      <aside className="about-aside" id="contact" aria-labelledby="contact-title">
+        <div className="card">
+          <h2 id="contact-title" className="md-section-title" style={{ fontSize: '1.25rem', margin: '0 0 0.5rem' }}>Send a message</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', margin: '0 0 1rem' }}>
+            Questions, bug reports or collaboration. I usually reply within a few days, or email{' '}
+            <a href={`mailto:${contactEmail}`} style={linkStyle}><Mail style={{ width: '0.8rem', height: '0.8rem', verticalAlign: '-1px' }} /> {contactEmail}</a>.
+          </p>
+          <ContactForm fallbackEmail={contactEmail} />
+        </div>
+        <div className="card" style={{ marginTop: '1.25rem' }}>
+          <h2 className="md-section-title" style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Privacy and architecture</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', margin: '0 0 0.75rem' }}>
+            Files are processed in your browser and are not uploaded to a server I control.
+          </p>
+          <p style={{ fontSize: '0.875rem', margin: 0 }}>
+            <Link to="/privacy" style={linkStyle}>Privacy Policy</Link> · <Link to="/terms" style={linkStyle}>Terms of Service</Link> · <Link to="/contact" style={linkStyle}>Contact page</Link>
+          </p>
+        </div>
+      </aside>
+      </div>
     </>
   );
 };

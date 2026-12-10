@@ -73,7 +73,7 @@ export const WfsFeatureTypeModal: React.FC<Props> = ({
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)',  }}>
               {selected.length} selected
             </span>
             <button

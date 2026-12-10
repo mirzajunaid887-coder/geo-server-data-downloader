@@ -6,36 +6,39 @@
 <meta name="robots" content="noindex, nofollow" />
 <title>GIS Export</title>
 <style>
-  :root { --accent-color: #3b82f6; --border-color: #374151; }
+  :root { --accent-color: #be123c; --on-accent: #fff; --border-color: #e5e7eb; --bg: #f9fafb; --card: #ffffff; --text: #111827; --muted: #4b5563; --input: #f3f4f6; --track: #e5e7eb; --danger: #ba1a1a; --danger-soft: #ffdad6; --ok: #0f766e; --warn: #92400e; --warn-soft: #fef3c7; --btn: #e5e7eb; }
+  @media (prefers-color-scheme: dark) { :root { --accent-color: #f43f5e; --border-color: #334155; --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #cbd5e1; --input: #0b1120; --track: #334155; --danger: #ffb4ab; --danger-soft: #93000a; --ok: #82d5ca; --warn: #fbbf24; --warn-soft: rgba(251,191,36,0.12); --btn: #334155; } }
+  @font-face { font-family: 'Geist'; src: url('/fonts/geist-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'Geist'; src: url('/fonts/geist-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600 700; font-display: swap; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #111827; color: #f3f4f6; }
+  body { margin: 0; font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
   .card { display: flex; flex-direction: column; height: 100vh; }
   .header { display: flex; align-items: center; gap: 0.5rem; padding: 1rem; border-bottom: 1px solid var(--border-color); font-weight: 700; font-size: 0.95rem; }
   .header .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent-color); }
   .body { flex: 1; padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
-  .title { font-size: 0.9rem; font-weight: 700; color: #e5e7eb; margin: 0; }
-  .detail { font-size: 0.78rem; color: #9ca3af; margin: 0; word-break: break-word; }
-  .spinner { width: 2rem; height: 2rem; border: 3px solid #374151; border-top-color: var(--accent-color); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0.5rem auto; }
+  .title { font-size: 0.9rem; font-weight: 700; color: var(--text); margin: 0; }
+  .detail { font-size: 0.78rem; color: var(--muted); margin: 0; word-break: break-word; }
+  .spinner { width: 2rem; height: 2rem; border: 3px solid var(--track); border-top-color: var(--accent-color); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0.5rem auto; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .log { flex: 1; min-height: 100px; max-height: 220px; overflow-y: auto; background: #1f2937; border: 1px solid var(--border-color); border-radius: 0.375rem; padding: 0.5rem; font-size: 0.72rem; color: #9ca3af; font-family: ui-monospace, monospace; }
+  .log { flex: 1; min-height: 100px; max-height: 220px; overflow-y: auto; background: var(--input); border: 1px solid var(--border-color); border-radius: 0.375rem; padding: 0.5rem; font-size: 0.72rem; color: var(--muted); font-family: ui-monospace, monospace; }
   .log div { padding: 0.1rem 0; }
-  .error { display: none; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 0.6rem; border-radius: 0.375rem; }
+  .error { display: none; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--danger); background: var(--danger-soft); padding: 0.6rem; border-radius: 0.375rem; }
   .done { display: none; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem 0; text-align: center; }
-  .done p { margin: 0; font-size: 0.85rem; color: #a7f3d0; }
+  .done p { margin: 0; font-size: 0.85rem; color: var(--ok); }
   .pre { display: none; flex-direction: column; gap: 0.6rem; font-size: 0.8rem; }
-  .pre .facts { color: #e5e7eb; margin: 0; line-height: 1.5; }
-  .pre .warn { color: #fbbf24; background: rgba(251, 191, 36, 0.1); padding: 0.55rem; border-radius: 0.375rem; margin: 0; line-height: 1.5; }
-  .pre .fields { color: #9ca3af; font-size: 0.72rem; margin: 0; word-break: break-word; }
-  .pre label { display: flex; flex-direction: column; gap: 0.25rem; color: #9ca3af; font-size: 0.72rem; }
-  .pre input, .pre select { background: #1f2937; color: #f3f4f6; border: 1px solid var(--border-color); border-radius: 0.375rem; padding: 0.45rem; font-size: 0.8rem; font-family: inherit; }
+  .pre .facts { color: var(--text); margin: 0; line-height: 1.5; }
+  .pre .warn { color: var(--warn); background: var(--warn-soft); padding: 0.55rem; border-radius: 0.375rem; margin: 0; line-height: 1.5; }
+  .pre .fields { color: var(--muted); font-size: 0.72rem; margin: 0; word-break: break-word; }
+  .pre label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted); font-size: 0.72rem; }
+  .pre input, .pre select { background: var(--input); color: var(--text); border: 1px solid var(--border-color); border-radius: 0.375rem; padding: 0.45rem; font-size: 0.8rem; font-family: inherit; }
   .pre .row { display: flex; gap: 0.5rem; }
   .pre .row input { flex: 1; min-width: 0; }
-  button.sec-btn { background: #374151; border: none; color: #f3f4f6; padding: 0.45rem 0.8rem; border-radius: 0.375rem; font-size: 0.78rem; cursor: pointer; }
-  .bar { display: none; height: 8px; border-radius: 4px; background: #1f2937; overflow: hidden; }
+  button.sec-btn { background: var(--btn); border: 1px solid var(--border-color); color: var(--text); padding: 0.45rem 0.8rem; border-radius: 0.375rem; font-size: 0.78rem; cursor: pointer; }
+  .bar { display: none; height: 8px; border-radius: 4px; background: var(--input); overflow: hidden; }
   .bar div { height: 100%; width: 0; background: var(--accent-color); transition: width 0.3s ease; }
-  .keep { display: none; font-size: 0.74rem; color: #fbbf24; margin: 0; line-height: 1.5; }
+  .keep { display: none; font-size: 0.74rem; color: var(--warn); margin: 0; line-height: 1.5; }
   button.close-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
-  button.close-btn { background: var(--accent-color); border: none; color: white; padding: 0.5rem 1.1rem; border-radius: 0.375rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+  button.close-btn { background: #be123c; border: none; color: white; padding: 0.5rem 1.1rem; border-radius: 0.375rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
 </style>
 </head>
 <body>

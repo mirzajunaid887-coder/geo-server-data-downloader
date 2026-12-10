@@ -36,26 +36,12 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   if (!IS_ADSENSE_CONFIGURED || !slotId) return null;
 
   return (
-    <aside
-      aria-label={label}
-      style={{ margin: '2rem auto', width: '100%', minHeight, textAlign: 'center' }}
-    >
-      <span
-        style={{
-          display: 'block',
-          marginBottom: '0.35rem',
-          fontSize: '0.6rem',
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          color: 'var(--text-muted)',
-        }}
-      >
-        {label}
-      </span>
+    <aside className="ad-zone" aria-label={label} style={{ maxWidth: '100%', minHeight: minHeight + 40 }}>
+      <span className="ad-zone-label">{label}</span>
       <ins
         ref={ref}
-        className="adsbygoogle"
-        style={{ display: 'block', minHeight }}
+        className="adsbygoogle ad-zone-slot"
+        style={{ display: 'block', height: minHeight }}
         data-ad-client={ADSENSE_CLIENT_ID}
         data-ad-slot={slotId}
         data-ad-format={format}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Globe } from 'lucide-react';
+import { Logo } from './Logo';
 import { APP_CONFIG } from '../../config/app';
 
 /* ============================================================
@@ -20,230 +20,66 @@ export const Footer: React.FC = () => {
   const year = new Date().getFullYear();
 
   return (
-    <footer
-      style={{
-        backgroundColor: 'var(--bg-card)',
-        borderTop: '1px solid var(--border-color)',
-        padding: '2rem 1rem 1rem',
-        fontSize: '0.875rem',
-        color: 'var(--text-muted)',
-      }}
-    >
-      {/* Top grid */}
-      <div
-        style={{
-          maxWidth: '1200px',
-          margin: '0 auto',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1.5rem',
-          paddingBottom: '1.5rem',
-        }}
-      >
-        {/* Brand */}
-        <div>
-          <h3
-            style={{
-              margin: '0 0 0.5rem',
-              fontSize: '0.95rem',
-              fontWeight: 700,
-              color: 'var(--text-color)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <Globe
-              style={{
-                width: '1.05rem',
-                height: '1.05rem',
-                color: 'var(--accent-color)',
-              }}
-            />
-            {APP_CONFIG.APP_NAME}
-          </h3>
-          <p
-            style={{
-              margin: 0,
-              fontSize: '0.78rem',
-              lineHeight: 1.5,
-              color: 'var(--text-muted)',
-            }}
-          >
-            Free, browser-based tool for exploring and downloading ArcGIS REST,
-            WFS, and other spatial web services as Shapefile, GeoJSON, KML,
-            GeoPackage, GPX and CSV. Plus you can also download the data available at
-            ArcGIS Online directly through the Discovery tool.
+    <footer className="app-footer">
+      <div className="app-footer-inner">
+        <div className="footer-brand">
+          <Link to="/" className="footer-logo">
+            <Logo size={32} />
+            <span>{APP_CONFIG.APP_NAME}</span>
+          </Link>
+          <p>
+            Free, browser-based utility for exploring and downloading ArcGIS REST, WFS and ArcGIS Online
+            datasets locally. Export to Shapefile, GeoJSON, KML, GeoPackage, GPX and CSV.
           </p>
-        </div>
-
-        {/* Find Me Online */}
-        {(CONTACT.github || CONTACT.linkedin || CONTACT.facebook) && (
-          <div>
-            <h4 style={sectionHeadingStyle}>Find Me Online</h4>
-            <ul style={listStyle}>
-              {CONTACT.github && (
-                <li>
-                  <a
-                    href={CONTACT.github}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={footerLinkStyle}
-                    onMouseEnter={hoverOn}
-                    onMouseLeave={hoverOff}
-                  >
-                    <FontAwesomeGithub style={iconStyle} />
-                    GitHub
-                  </a>
-                </li>
-              )}
-              {CONTACT.linkedin && (
-                <li>
-                  <a
-                    href={CONTACT.linkedin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={footerLinkStyle}
-                    onMouseEnter={hoverOn}
-                    onMouseLeave={hoverOff}
-                  >
-                    <FontAwesomeLinkedIn style={iconStyle} />
-                    LinkedIn
-                  </a>
-                </li>
-              )}
-              {CONTACT.facebook && (
-                <li>
-                  <a
-                    href={CONTACT.facebook}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={footerLinkStyle}
-                    onMouseEnter={hoverOn}
-                    onMouseLeave={hoverOff}
-                  >
-                    <FontAwesomeFacebook style={iconStyle} />
-                    Facebook Page
-                  </a>
-                </li>
-              )}
-            </ul>
-          </div>
-        )}
-
-        {/* Tools & Resources */}
-        <div>
-          <h4 style={sectionHeadingStyle}>Tools &amp; Resources</h4>
-          <ul style={listStyle}>
-            <li>
-              <Link
-                to="/documentation"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Documentation
-              </Link>
-            </li>
-            <li>
-              <a
-                href="https://geo-data-fetcher.vercel.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Paid Data Fetcher (Contact me for this service)
-              </a>
-            </li>
+          <ul className="footer-social" aria-label="Find me online">
+            {CONTACT.github && (
+              <li>
+                <a href={CONTACT.github} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+                  <FontAwesomeGithub style={iconStyle} />
+                </a>
+              </li>
+            )}
+            {CONTACT.linkedin && (
+              <li>
+                <a href={CONTACT.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+                  <FontAwesomeLinkedIn style={iconStyle} />
+                </a>
+              </li>
+            )}
+            {CONTACT.facebook && (
+              <li>
+                <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook page">
+                  <FontAwesomeFacebook style={iconStyle} />
+                </a>
+              </li>
+            )}
           </ul>
         </div>
 
-        {/* Information */}
-        <div>
-          <h4 style={sectionHeadingStyle}>Information</h4>
-          <ul style={listStyle}>
-            <li>
-              <Link
-                to="/about"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                About
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/contact"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Contact Me
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/privacy"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Privacy Policy
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/terms"
-                style={footerLinkStyle}
-                onMouseEnter={hoverOn}
-                onMouseLeave={hoverOff}
-              >
-                Terms of Service
-              </Link>
-            </li>
+        <nav className="footer-col" aria-label="Information">
+          <h2>Information</h2>
+          <ul>
+            <li><Link to="/about">About &amp; Contact</Link></li>
+            <li><Link to="/privacy">Privacy Policy</Link></li>
+            <li><Link to="/terms">Terms of Service</Link></li>
           </ul>
-        </div>
+        </nav>
       </div>
 
-      {/* Bottom bar */}
-      <div
-        style={{
-          maxWidth: '1200px',
-          margin: '0 auto',
-          paddingTop: '1rem',
-          borderTop: '1px solid var(--border-color)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.75rem',
-          fontSize: '0.75rem',
-        }}
-      >
-        <p style={{ margin: 0 }}>
-          &copy; {year} {APP_CONFIG.APP_NAME}. All rights reserved.
+      <div className="footer-bottom">
+        <p>
+          &copy; {year} {APP_CONFIG.APP_NAME} &middot; Built by Muhammad Junaid Baig
         </p>
-        <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-          Built by Junaid for the GIS community
-        </p>
+        <p>Your data stays in your browser. We never upload your files.</p>
       </div>
     </footer>
   );
 };
 
-/* ============================================================
-   FONT AWESOME BRAND ICONS (Inline SVGs)
-   ------------------------------------------------------------
-   Using the exact official Font Awesome SVG paths for brands
-   so you don't need to install any extra npm packages.
-   ============================================================ */
+export default Footer;
 
-interface IconProps {
-  style?: React.CSSProperties;
-}
+/* -------- brand icons -------- */
+type IconProps = { style?: React.CSSProperties };
 
 const FontAwesomeGithub: React.FC<IconProps> = ({ style }) => (
   <svg
@@ -281,49 +117,5 @@ const FontAwesomeFacebook: React.FC<IconProps> = ({ style }) => (
   </svg>
 );
 
-/* -------- styling helpers -------- */
 
-const sectionHeadingStyle: React.CSSProperties = {
-  margin: '0 0 0.6rem',
-  fontSize: '0.75rem',
-  fontWeight: 700,
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em',
-  color: 'var(--text-muted)',
-};
-
-const listStyle: React.CSSProperties = {
-  listStyle: 'none',
-  padding: 0,
-  margin: 0,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '0.45rem',
-};
-
-const footerLinkStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '0.45rem',
-  fontSize: '0.8rem',
-  color: 'var(--text-muted)',
-  textDecoration: 'none',
-  transition: 'color 0.15s ease',
-};
-
-const iconStyle: React.CSSProperties = {
-  width: '1rem',
-  height: '1rem',
-  color: 'var(--accent-color)',
-  flexShrink: 0,
-};
-
-const hoverOn = (e: React.MouseEvent<HTMLAnchorElement>) => {
-  e.currentTarget.style.color = 'var(--accent-color)';
-};
-
-const hoverOff = (e: React.MouseEvent<HTMLAnchorElement>) => {
-  e.currentTarget.style.color = 'var(--text-muted)';
-};
-
-export default Footer;
+const iconStyle: React.CSSProperties = { width: '1.1rem', height: '1.1rem' };

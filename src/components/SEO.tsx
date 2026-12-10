@@ -193,6 +193,29 @@ export const buildWebApplicationSchema = () => ({
 });
 
 /** BreadcrumbList schema — great for any sub-page. */
+/** SoftwareApplication JSON-LD for tool pages (free browser tools). */
+export const buildSoftwareApplicationSchema = (opts?: { name?: string; path?: string; description?: string }) => ({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: opts?.name || SITE_NAME,
+  url: `${SITE_URL}${opts?.path || ''}`,
+  description: opts?.description || DEFAULT_DESCRIPTION,
+  applicationCategory: 'UtilitiesApplication',
+  applicationSubCategory: 'GIS data download and conversion',
+  operatingSystem: 'Any (runs in a web browser)',
+  browserRequirements: 'Requires JavaScript and a modern browser',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  image: DEFAULT_IMAGE,
+  author: { '@type': 'Person', name: 'Muhammad Junaid Baig' },
+  publisher: {
+    '@type': 'Organization',
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: { '@type': 'ImageObject', url: LOGO_URL },
+  },
+});
+
 export const buildBreadcrumbSchema = (
   items: { name: string; path: string }[]
 ) => ({

@@ -1,21 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Database, Globe, Compass, BookOpen, Info, Menu, X, Newspaper, RefreshCw, FileImage, MapPinned, Lock, Coffee } from 'lucide-react';
+import { Menu, X, ChevronDown, Lock, Coffee, RefreshCw, FileImage, MapPinned } from 'lucide-react';
 import { APP_CONFIG } from '../../config/app';
+import { Logo } from './Logo';
 
-const NAV_ITEMS = [
-  { to: '/download', label: 'Downloader', icon: Globe },
-  { to: '/discover', label: 'Discover AGOL', icon: Compass },
-  { to: '/converter', label: 'Converter', icon: RefreshCw },
-  { to: '/geopdf-to-geotiff', label: 'GeoPDF to TIFF', icon: FileImage },
-  { to: '/data', label: 'Parcel Data', icon: MapPinned },
-  { to: '/blog', label: 'Blog', icon: Newspaper },
+const MAIN_NAV = [
+  { to: '/download', label: 'Downloader' },
+  { to: '/discover', label: 'Discovery' },
 ];
 
-/* Shown in the mobile menu only. On desktop they live in the footer to keep the header uncluttered. */
-const DRAWER_ONLY_ITEMS = [
-  { to: '/documentation', label: 'Documentation', icon: BookOpen },
-  { to: '/about', label: 'About', icon: Info },
+/* "More tools" menu. Nothing from the old site is removed: these pages just live under one menu. */
+const TOOL_ITEMS = [
+  { to: '/converter', label: 'GIS Converter', hint: 'Shapefile, GeoJSON, KML and 14 more', icon: RefreshCw },
+  { to: '/geopdf-to-geotiff', label: 'GeoPDF to GeoTIFF', hint: 'Georeferenced PDF maps to rasters', icon: FileImage },
+  { to: '/data', label: 'Parcel Data by City', hint: 'Checked public parcel endpoints', icon: MapPinned },
+];
+
+const TAIL_NAV = [
+  { to: '/documentation', label: 'Docs & Guides' },
+  { to: '/blog', label: 'Blog' },
 ];
 
 /* External paid tool (login required). Opens in a new tab. */
@@ -24,16 +27,20 @@ const DATA_FETCHER = {
   label: 'Paid Data Fetcher',
 };
 
+const TOOL_PREFIXES = ['/converter', '/convert/', '/geopdf-to-geotiff', '/data'];
+
 export const Header: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const toolsActive = TOOL_PREFIXES.some((p) => location.pathname === p.replace(/\/$/, '') || location.pathname.startsWith(p));
 
-  // Close drawer whenever route changes
   useEffect(() => {
     setDrawerOpen(false);
+    setToolsOpen(false);
   }, [location.pathname]);
 
-  // Lock body scroll while drawer is open
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = drawerOpen ? 'hidden' : prev;
@@ -42,40 +49,69 @@ export const Header: React.FC = () => {
     };
   }, [drawerOpen]);
 
-  // Close on Escape key
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        setToolsOpen(false);
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setToolsOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
   }, []);
 
   return (
     <>
       <header className="app-header">
         <div className="app-header-content">
-          <Link
-            to="/"
-            className="app-logo"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <Database
-              style={{
-                width: '1.4rem',
-                height: '1.4rem',
-                color: 'var(--accent-color)',
-                flexShrink: 0,
-              }}
-            />
+          <Link to="/" className="app-logo" onClick={() => setDrawerOpen(false)}>
+            <Logo size={36} />
             <span>{APP_CONFIG.APP_NAME}</span>
           </Link>
 
           {/* Desktop navigation */}
-          <nav className="app-nav">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          <nav className="app-nav" aria-label="Main">
+            {MAIN_NAV.map(({ to, label }) => (
               <NavLink key={to} to={to}>
-                <Icon style={{ width: '1rem', height: '1rem' }} />
+                {label}
+              </NavLink>
+            ))}
+
+            <div className="nav-menu" ref={menuRef}>
+              <button
+                type="button"
+                className={`nav-menu-button ${toolsActive ? 'active' : ''}`}
+                aria-expanded={toolsOpen}
+                aria-haspopup="true"
+                onClick={() => setToolsOpen((v) => !v)}
+              >
+                More tools
+                <ChevronDown style={{ width: '0.95rem', height: '0.95rem' }} />
+              </button>
+              {toolsOpen && (
+                <div className="nav-menu-panel" role="menu">
+                  {TOOL_ITEMS.map(({ to, label, hint, icon: Icon }) => (
+                    <Link key={to} to={to} role="menuitem" className="nav-menu-item">
+                      <Icon />
+                      <span>
+                        <strong>{label}</strong>
+                        <small>{hint}</small>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {TAIL_NAV.map(({ to, label }) => (
+              <NavLink key={to} to={to}>
                 {label}
               </NavLink>
             ))}
@@ -95,6 +131,16 @@ export const Header: React.FC = () => {
                 <span className="coffee-label">Buy me a coffee</span>
               </a>
             )}
+            <a
+              href={DATA_FETCHER.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="fetcher-button"
+              title="Paid Data Fetcher (login required)"
+            >
+              <Lock />
+              <span className="fetcher-label">{DATA_FETCHER.label}</span>
+            </a>
             <button
               type="button"
               className="icon-button hamburger-button"
@@ -114,33 +160,34 @@ export const Header: React.FC = () => {
         onClick={() => setDrawerOpen(false)}
         aria-hidden="true"
       />
-      <aside
-        className={`drawer ${drawerOpen ? 'open' : ''}`}
-        aria-hidden={!drawerOpen}
-      >
+      <aside className={`drawer ${drawerOpen ? 'open' : ''}`} aria-hidden={!drawerOpen}>
         <div className="drawer-header">
           <span className="drawer-title">Menu</span>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setDrawerOpen(false)}
-            aria-label="Close menu"
-          >
+          <button type="button" className="icon-button" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
             <X />
           </button>
         </div>
-        <nav className="drawer-nav">
-          {[...NAV_ITEMS, ...DRAWER_ONLY_ITEMS].map(({ to, label, icon: Icon }) => (
+        <nav className="drawer-nav" aria-label="Mobile">
+          {MAIN_NAV.map(({ to, label }) => (
+            <NavLink key={to} to={to}>
+              {label}
+            </NavLink>
+          ))}
+          <p className="drawer-group">More tools</p>
+          {TOOL_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to}>
               <Icon />
               {label}
             </NavLink>
           ))}
-          <a
-            href={DATA_FETCHER.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <p className="drawer-group">Learn</p>
+          {TAIL_NAV.map(({ to, label }) => (
+            <NavLink key={to} to={to}>
+              {label}
+            </NavLink>
+          ))}
+          <NavLink to="/about">About & Contact</NavLink>
+          <a href={DATA_FETCHER.href} target="_blank" rel="noopener noreferrer">
             <Lock />
             {DATA_FETCHER.label}
           </a>

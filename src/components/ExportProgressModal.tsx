@@ -166,36 +166,36 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({
       alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem'
     }}>
       <div style={{
-        backgroundColor: '#111827', border: '1px solid var(--border-color)',
+        backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)',
         borderRadius: '0.5rem', width: '100%', maxWidth: '450px',
-        padding: '1.5rem', color: '#f3f4f6', display: 'flex', flexDirection: 'column', gap: '1rem'
+        padding: '1.5rem', color: 'var(--text-main)', display: 'flex', flexDirection: 'column', gap: '1rem'
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Download style={{ width: '1.125rem', height: '1.125rem', color: 'var(--accent-color)' }} />
             Exporting GIS Data
           </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer' }}>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
             <X style={{ width: '1.25rem', height: '1.25rem' }} />
           </button>
         </div>
 
         {error ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '0.75rem', borderRadius: '0.375rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: 'var(--danger-color)', backgroundColor: 'var(--danger-soft)', padding: '0.75rem', borderRadius: '0.375rem' }}>
             <AlertCircle style={{ width: '1.25rem', height: '1.25rem', flexShrink: 0 }} />
             <span>{error}</span>
           </div>
         ) : isComplete ? (
           <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-            <p style={{ fontSize: '0.9rem', fontWeight: 600, color: '#10b981', margin: '0 0 0.5rem 0' }}>{progressTitle}</p>
-            <p style={{ fontSize: '0.8rem', color: '#9ca3af', margin: 0 }}>{progressDetail}</p>
+            <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--success-color)', margin: '0 0 0.5rem 0' }}>{progressTitle}</p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>{progressDetail}</p>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '1.5rem 0', gap: '1rem' }}>
             <Loader2 className="animate-spin" style={{ width: '2.5rem', height: '2.5rem', color: 'var(--accent-color)' }} />
             <div style={{ textAlign: 'center' }}>
-              <p style={{ fontSize: '0.9rem', fontWeight: 600, color: '#e5e7eb', margin: '0 0 0.3rem 0' }}>{progressTitle}</p>
-              <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: 0, wordBreak: 'break-word' }}>{progressDetail}</p>
+              <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 0.3rem 0' }}>{progressTitle}</p>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0, wordBreak: 'break-word' }}>{progressDetail}</p>
             </div>
           </div>
         )}
@@ -203,7 +203,7 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
           <button
             onClick={onClose}
-            style={{ backgroundColor: '#374151', border: 'none', color: '#fff', padding: '0.5rem 1rem', borderRadius: '0.375rem', fontSize: '0.8rem', cursor: 'pointer' }}
+            style={{ backgroundColor: 'var(--bg-hover)', border: '1px solid var(--border-color)', color: 'var(--text-main)', padding: '0.5rem 1rem', borderRadius: '0.375rem', fontSize: '0.8rem', cursor: 'pointer' }}
           >
             {isComplete ? 'Close' : 'Cancel / Run in Background'}
           </button>
