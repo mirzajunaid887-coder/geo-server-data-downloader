@@ -235,7 +235,7 @@ export const Home: React.FC = () => {
               </Link>
               <Link to="/data" className="md-tool-card">
                 <h3><MapPinned /> Parcel Data by City &amp; County</h3>
-                <p>Browse checked public endpoints for US parcels, with the fields, coverage and caveats noted for each.</p>
+                <p>Looking for parcel-based GIS data for US cities? Try our Parcel Data Directory.This service is a gateway to download official parcel through there official sources.</p>
                 <span className="md-link">Browse parcel directory <ArrowRight /></span>
               </Link>
               <Link to="/converter" className="md-tool-card">
@@ -278,12 +278,12 @@ export const Home: React.FC = () => {
             </div>
             <div className="md-tool-card">
               <h3>Pro Data Fetcher (paid)</h3>
-              <p>A separate paid service for larger or custom data-collection jobs. It has its own login, and access is set up for you.</p>
+              <p>A separate paid service for custom data-collection jobs from different websites. It has it's own login, and access set up.</p>
               <ul>
-                <li>Best for repeat, bulk or project-based work</li>
-                <li>Not needed for the free tool</li>
+                <li>It can scrap data from other sites not just only ArcGIS REST or WFS. </li>
+                <li>Only vector data support</li>
               </ul>
-              <Link to="/about" className="md-link">Contact us for access <ArrowRight /></Link>
+              <Link to="/about" className="md-link">Contact for access <ArrowRight />Click Here.</Link> 
             </div>
           </div>
         </section>
