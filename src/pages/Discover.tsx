@@ -459,7 +459,7 @@ export const Discover: React.FC = () => {
             <h3 style={h3}>What formats can I download the data in?</h3>
             <p style={bodyP}>The Downloader exports to GeoPackage, Shapefile, GeoJSON, CSV, KML and GPX. To change a file you already have, use the <Link to="/converter" style={linkStyle}>GIS Format Converter</Link>.</p>
             <h3 style={h3}>Does the record limit mean I only get part of the data?</h3>
-            <p style={bodyP}>No. The limit is how many features the server returns per request. The Downloader requests the full list of feature IDs and fetches them in batches, so you receive the whole layer.</p>
+            <p style={bodyP}>No. The limit is how many features the server returns per request. The Downloader requests the full list of feature IDs and fetches them in batches, so you receive the whole layer. The download is then checked against the server&apos;s total feature count.</p>
           </section>
 
           <section style={sectionStyle}>

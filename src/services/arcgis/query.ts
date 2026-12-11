@@ -7,7 +7,7 @@
  *   2. Split the IDs into small pages (200)
  *   3. For each page query   where=<OIDFIELD> IN (id,id,...)
  *        outFields=*, returnGeometry=true, outSR=4326, f=json   <-- plain Esri JSON
- *   4. Drop features with invalid geometry
+ *   4. Keep features with missing/invalid geometry (empty geometry, all attributes kept)
  *   5. Convert Esri JSON -> GeoJSON on the CLIENT with @terraformer/arcgis
  *
  * The important differences from the old implementation:
@@ -150,27 +150,70 @@ export async function fetchAllObjectIds(layerUrl: string, where = '1=1'): Promis
   return data.objectIds || [];
 }
 
+/** The server's own total for the layer (returnCountOnly), or null when the server does not report one. */
+export async function fetchFeatureCount(layerUrl: string, where = '1=1'): Promise<number | null> {
+  const base = cleanLayerUrl(layerUrl);
+  const data = await arcgisRequest(`${base}/query`, { where, returnCountOnly: 'true' });
+  return typeof data.count === 'number' ? data.count : null;
+}
+
 function paginate<T>(items: T[], size: number): T[][] {
   const pages: T[][] = [];
   for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size));
   return pages;
 }
 
-const hasValidGeometry = (f: any): boolean => {
+export const hasValidGeometry = (f: any): boolean => {
   const g = f?.geometry;
   if (!g) return false;
   if (g.rings) return g.rings.every((r: any[]) => r?.length > 1);
   if (g.paths) return g.paths.every((p: any[]) => p?.length > 0);
   if (g.points) return g.points.length > 0;
-  return g.x !== undefined && g.y !== undefined;
+  return g.x !== undefined && g.x !== null && g.y !== undefined && g.y !== null;
+};
+
+/** Thrown when the saved features do not match the object IDs the server listed. Nothing is dropped silently. */
+export class IncompleteDownloadError extends Error {
+  missingIds: number[];
+  expected: number;
+  received: number;
+  /** Everything that WAS downloaded, so the caller can still offer it (clearly marked incomplete). */
+  features: any[];
+  constructor(missingIds: number[], expected: number, received: number, features: any[]) {
+    super(
+      `Download incomplete: the server listed ${expected.toLocaleString()} features but only ${received.toLocaleString()} could be saved. ` +
+        `${missingIds.length.toLocaleString()} feature(s) are missing (IDs: ${missingIds.slice(0, 50).join(', ')}${missingIds.length > 50 ? ', ...' : ''}).`
+    );
+    this.name = 'IncompleteDownloadError';
+    this.missingIds = missingIds;
+    this.expected = expected;
+    this.received = received;
+    this.features = features;
+  }
+}
+
+export interface FetchFeaturesOptions {
+  /** Ask the server for coordinates in the layer's own coordinate system (pass its outSR) instead of WGS84. */
+  outSR?: string;
+  signal?: AbortSignal;
+}
+
+const oidOf = (f: any, oidField: string): number | undefined => {
+  const a = f?.attributes ?? {};
+  let v = a[oidField];
+  if (v === undefined) {
+    const k = Object.keys(a).find((x) => x.toLowerCase() === oidField.toLowerCase());
+    if (k) v = a[k];
+  }
+  return typeof v === 'number' ? v : v === undefined || v === null ? undefined : Number(v);
 };
 
 /** Step 3: one page of features as Esri JSON, with fallbacks if the server objects. */
-async function queryPage(base: string, oidField: string, ids: number[]): Promise<any[]> {
+async function queryPage(base: string, oidField: string, ids: number[], opts: FetchFeaturesOptions = {}): Promise<any[]> {
   const common: Params = {
     outFields: '*',
     returnGeometry: 'true',
-    outSR: '4326', // geojson is always 4326
+    outSR: opts.outSR || '4326', // GeoJSON is always 4326 unless the caller asks for the layer's own system
   };
 
   const attempts: Params[] = [
@@ -181,9 +224,10 @@ async function queryPage(base: string, oidField: string, ids: number[]): Promise
   let lastError: Error | null = null;
   for (const params of attempts) {
     try {
-      const data = await arcgisRequest(`${base}/query`, params);
+      const data = await arcgisRequest(`${base}/query`, params, opts.signal);
       return data.features || [];
     } catch (e: any) {
+      if (e?.name === 'AbortError') throw e;
       lastError = e;
     }
   }
@@ -192,8 +236,8 @@ async function queryPage(base: string, oidField: string, ids: number[]): Promise
   // that isolates a single problematic feature (or a size limit) instead of failing everything.
   if (ids.length > 1) {
     const mid = Math.ceil(ids.length / 2);
-    const left = await queryPage(base, oidField, ids.slice(0, mid));
-    const right = await queryPage(base, oidField, ids.slice(mid));
+    const left = await queryPage(base, oidField, ids.slice(0, mid), opts);
+    const right = await queryPage(base, oidField, ids.slice(mid), opts);
     return [...left, ...right];
   }
 
@@ -201,41 +245,91 @@ async function queryPage(base: string, oidField: string, ids: number[]): Promise
 }
 
 /**
+ * Fetches one page and makes sure every listed ID came back. IDs the server skipped (a size limit, a flaky
+ * back-end node) are asked for again in smaller groups, down to one by one. Whatever is still missing after
+ * that is returned so the caller can report it. A feature is never discarded for lacking geometry.
+ */
+async function fetchPageVerified(
+  base: string,
+  oidField: string,
+  ids: number[],
+  opts: FetchFeaturesOptions
+): Promise<{ features: any[]; missing: number[] }> {
+  const wanted = new Set(ids);
+  const got = new Map<number, any>();
+  const take = (feats: any[]) => {
+    for (const f of feats) {
+      const id = oidOf(f, oidField);
+      if (id !== undefined && wanted.has(id) && !got.has(id)) got.set(id, f);
+    }
+  };
+  take(await queryPage(base, oidField, ids, opts));
+
+  for (const size of [25, 5, 1]) {
+    const missing = ids.filter((id) => !got.has(id));
+    if (!missing.length) break;
+    for (let i = 0; i < missing.length; i += size) {
+      const chunk = missing.slice(i, i + size);
+      try {
+        take(await queryPage(base, oidField, chunk, opts));
+      } catch (e: any) {
+        if (e?.name === 'AbortError') throw e;
+        /* keep it in the missing list; reported at the end */
+      }
+    }
+  }
+  return { features: ids.filter((id) => got.has(id)).map((id) => got.get(id)), missing: ids.filter((id) => !got.has(id)) };
+}
+
+/** Esri JSON feature -> GeoJSON feature. Unusable geometry becomes null; attributes are always kept. */
+function toGeoJsonFeatures(esriFeatures: any[]): any[] {
+  const prepared = esriFeatures.map((f) => (hasValidGeometry(f) ? f : { ...f, geometry: undefined }));
+  const fc = arcgisToGeoJSON({ features: prepared, spatialReference: { wkid: 4326 } } as any) as unknown as GeoJSON.FeatureCollection;
+  return fc.features;
+}
+
+/**
  * Steps 2–5. Takes the ids from fetchAllObjectIds and returns GeoJSON features.
- * Signature is unchanged from the old implementation so existing callers keep working.
+ * Every listed ID must come back: if some cannot be fetched after retrying, an IncompleteDownloadError
+ * (with the list of missing IDs and the partial result) is thrown instead of returning a short list.
  */
 export async function fetchFeaturesBatch(
   url: string,
   objectIds: number[],
   onProgress?: (done: number, total: number) => void,
-  concurrency = DEFAULT_CONCURRENCY
+  concurrency = DEFAULT_CONCURRENCY,
+  opts: FetchFeaturesOptions = {}
 ): Promise<any[]> {
   const base = cleanLayerUrl(url);
   const { oidField } = await getLayerInfo(base);
   // Callers may omit the callback (or pass something that isn't a function) - never crash on it.
   const report = typeof onProgress === 'function' ? onProgress : () => {};
-  const pages = paginate(objectIds, PAGE_SIZE);
+  const unique = Array.from(new Set(objectIds));
+  const pages = paginate(unique, PAGE_SIZE);
   const results: any[][] = new Array(pages.length);
+  const missingAll: number[] = [];
   let next = 0;
   let done = 0;
 
   const worker = async () => {
     while (true) {
+      if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
       const i = next++;
       if (i >= pages.length) return;
-      const esriFeatures = (await queryPage(base, oidField, pages[i]!)).filter(hasValidGeometry);
-      const fc = arcgisToGeoJSON({
-        features: esriFeatures,
-        spatialReference: { wkid: 4326 },
-      } as any) as unknown as GeoJSON.FeatureCollection;
-      results[i] = fc.features;
+      const { features, missing } = await fetchPageVerified(base, oidField, pages[i]!, opts);
+      results[i] = toGeoJsonFeatures(features);
+      missingAll.push(...missing);
       done++;
       report(done, pages.length);
     }
   };
 
   await Promise.all(Array.from({ length: Math.min(concurrency, pages.length) }, worker));
-  return results.flat();
+  const all = results.flat();
+  if (missingAll.length || all.length !== unique.length) {
+    throw new IncompleteDownloadError(missingAll.sort((a, b) => a - b), unique.length, all.length, all);
+  }
+  return all;
 }
 
 /** Convenience: ids + features in one call. */

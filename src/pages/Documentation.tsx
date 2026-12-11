@@ -39,9 +39,14 @@ export const Documentation: React.FC = () => {
               'Yes. Paste a WFS endpoint (a URL containing SERVICE=WFS or ending in /wfs, /ows or /WFSServer) into the loader, pick the feature types you want, and export them like any other layer. The server must be able to output GeoJSON and allow browser (CORS) requests. WMS is not supported because it serves map images rather than feature data.',
           },
           {
+            question: 'Is there a limit on how many features I can download?',
+            answer:
+              'Shapefile, GeoJSON and CSV exports are written straight to your disk and have no feature limit. GeoPackage and KML are built in memory and stop at 100,000 features. Every download is checked against the server total, and records without geometry are kept with an empty geometry.',
+          },
+          {
             question: 'Is my data uploaded to a server?',
             answer:
-              'No. All processing happens in your browser using WebAssembly. Nothing is uploaded to any server we control.',
+              'No. All processing happens inside your browser. Nothing is uploaded to any server we control.',
           },
         ]),
         ]}
@@ -278,31 +283,68 @@ export const Documentation: React.FC = () => {
           <ul style={ulStyle}>
             <li>
               <strong>GeoPackage (.gpkg)</strong> — multi-layer SQLite
-              container, best for QGIS and ArcGIS Pro.
+              container, best for QGIS and ArcGIS Pro. Built in memory, so it
+              stops at 100,000 features in total.
             </li>
             <li>
               <strong>Shapefile (.zip)</strong> — one Shapefile per layer,
-              all zipped together.
+              all zipped together. No feature limit for a single layer; field
+              names are cut to 10 characters and text to 254 characters.
             </li>
             <li>
-              <strong>GeoJSON (.geojson)</strong> — one file per layer.
+              <strong>GeoJSON (.geojson)</strong> — one file per layer. No
+              feature limit for a single layer.
             </li>
             <li>
               <strong>KML (.kml)</strong> — for Google Earth and compatible
-              viewers.
+              viewers. Always WGS84, and stops at 100,000 features.
             </li>
             <li>
               <strong>CSV (.csv)</strong> — attribute data, with a WKT
-              geometry column appended.
+              geometry column. No feature limit for a single layer.
             </li>
             <li>
               <strong>GPX (.gpx)</strong> — for GPS devices and outdoor apps.
+              Cannot store records without geometry, so you are asked to pick
+              another format if the layer has any.
             </li>
           </ul>
           <p>
             Bulk exports run inside a popup window so you can keep using the
             map while your files are being generated.
           </p>
+
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '1rem', marginBottom: '0.4rem' }}>
+            Every feature is kept and checked
+          </h3>
+          <ul style={ulStyle}>
+            <li>
+              Records with a missing or unusable geometry are saved with an
+              empty geometry and all their attributes. They are never left out.
+            </li>
+            <li>
+              Each download is compared with the server&apos;s own total. The
+              result shows the server total, the number of IDs listed and the
+              number saved. If they differ, the download is not reported as
+              successful, the missing IDs are listed, and you can retry.
+            </li>
+            <li>
+              Choose <strong>Original coordinate system</strong> to keep the
+              layer&apos;s own projection instead of WGS84, and{' '}
+              <strong>Raw server values</strong> to keep dates as the
+              milliseconds the server stores.
+            </li>
+            <li>
+              Before a download starts, the export window lists what a format
+              forces to change (for example Shapefile&apos;s 10-character field
+              names) so you can pick a different format.
+            </li>
+            <li>
+              Large Shapefile, GeoJSON and CSV downloads can be cancelled and
+              resumed. Their progress is stored in your browser for 7 days;
+              start the same download again to continue.
+            </li>
+          </ul>
         </section>
 
         <section style={sectionStyle}>
@@ -375,8 +417,10 @@ export const Documentation: React.FC = () => {
           </h3>
           <p>
             Very large layers (over ~50,000 features) may take a while to
-            process. Try exporting fewer layers at a time and keep the browser tab open
-            until the download finishes. All processing is done locally, so
+            process. Keep the browser tab open until the download finishes. If it
+            stops, start the same download again and choose Resume: it continues
+            from the last saved point. GeoPackage and KML stop at 100,000
+            features; choose Shapefile, GeoJSON or CSV for bigger layers. All processing is done locally, so
             performance depends on your device and on how quickly the
             server answers.
           </p>

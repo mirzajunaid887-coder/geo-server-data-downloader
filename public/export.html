@@ -37,6 +37,19 @@
   .bar { display: none; height: 8px; border-radius: 4px; background: var(--input); overflow: hidden; }
   .bar div { height: 100%; width: 0; background: var(--accent-color); transition: width 0.3s ease; }
   .keep { display: none; font-size: 0.74rem; color: var(--warn); margin: 0; line-height: 1.5; }
+  .pre .note { color: var(--muted); font-size: 0.72rem; line-height: 1.5; margin: 0; }
+  .pre .note.info { background: var(--input); border: 1px solid var(--border-color); padding: 0.5rem; border-radius: 0.375rem; }
+  .actions { display: none; flex-wrap: wrap; gap: 0.5rem; }
+  .report { display: none; font-size: 0.78rem; border: 1px solid var(--border-color); border-radius: 0.375rem; overflow: hidden; }
+  .report table { width: 100%; border-collapse: collapse; }
+  .report td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-color); }
+  .report tr:last-child td { border-bottom: none; }
+  .report td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .report .bad td:last-child { color: var(--danger); }
+  .report .good td:last-child { color: var(--ok); }
+  .ids { display: none; max-height: 110px; overflow: auto; background: var(--input); border: 1px solid var(--border-color); border-radius: 0.375rem; padding: 0.5rem; font-size: 0.7rem; font-family: ui-monospace, monospace; word-break: break-all; }
+  .checkrow { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.78rem; color: var(--text); }
+  .checkrow input { margin-top: 0.15rem; }
   button.close-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
   button.close-btn { background: #be123c; border: none; color: white; padding: 0.5rem 1.1rem; border-radius: 0.375rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
 </style>
@@ -65,11 +78,31 @@
           <option value="csv">CSV (geometry as WKT)</option>
           <option value="gpkg">GeoPackage (.gpkg) - up to 100,000 features</option>
           <option value="kml">KML (always WGS84) - up to 100,000 features</option>
+          <option value="gpx">GPX (always WGS84)</option>
         </select>
       </label>
+      <label>Coordinates
+        <select id="preCrs">
+          <option value="wgs84">WGS84 longitude / latitude (EPSG:4326)</option>
+          <option value="native">The layer's original coordinate system</option>
+        </select>
+      </label>
+      <label>Dates
+        <select id="preDates">
+          <option value="iso">Readable dates (2020-01-31T00:00:00.000Z)</option>
+          <option value="raw">Raw server values (milliseconds since 1970)</option>
+        </select>
+      </label>
+      <p class="note info" id="preFormatNote"></p>
+      <p class="warn" id="preFieldWarn" style="display:none"></p>
+      <label class="checkrow" id="preAckRow" style="display:none"><input type="checkbox" id="preAck" /> <span id="preAckText"></span></label>
       <button class="close-btn" id="preStart" type="button">Start download</button>
     </div>
+    <div class="actions" id="cancelRow"><button class="sec-btn" id="cancelBtn" type="button">Cancel (progress is kept so you can resume)</button></div>
     <div class="error" id="error"></div>
+    <div class="report" id="report"></div>
+    <div class="ids" id="ids"></div>
+    <div class="actions" id="actions"></div>
     <div class="done" id="done">
       <p id="doneMsg">Download complete.</p>
       <button class="close-btn" id="closeBtn">Close window</button>
@@ -118,12 +151,12 @@
     return String(serviceUrl || "").trim().split("#")[0].split("?")[0].replace(/\/query\/?$/i, "").replace(/\/+$/, "");
   }
 
-  // Single-layer "Download now" exports:
-  //  - Shapefile, GeoJSON and CSV of ANY size are streamed to disk (stream-export.js), no size limit.
-  //  - GeoPackage and KML need GDAL, which works in memory: fine up to GDAL_MAX features (warning above GDAL_AUTO).
-  var GDAL_AUTO = (window.CONFIG && window.CONFIG.streamAt) || 25000;
+  // Single-layer exports of Shapefile, GeoJSON and CSV (any size) are streamed to disk and can be paused and
+  // resumed (stream-export.js). GeoPackage and KML need GDAL, which works in memory: up to GDAL_MAX features.
   var GDAL_MAX = (window.CONFIG && window.CONFIG.gdalMax) || 100000;
   function isStreamFormat(f) { return f === "shp" || f === "geojson" || f === "csv"; }
+  // GPX cannot store a record without a geometry. Every other format here keeps it.
+  function canHoldNoGeometry(f) { return f !== "gpx"; }
 
   var PAGE_SIZE = 200;
   var CONCURRENCY = 6;
@@ -135,10 +168,19 @@
     return (err.message || "ArcGIS server error") + (err.code ? " [code " + err.code + "]" : "") + details;
   }
 
+  // Temporary server trouble worth retrying (a flaky back-end node answers some requests with a generic error).
+  function isRetryableServerError(err) {
+    if (!err) return false;
+    var code = Number(err.code);
+    if (code === 498 || code === 499 || code === 401 || code === 403) return false;
+    if (code >= 500) return true;
+    return /unable to complete operation|timed? ?out|temporarily|service busy|too many requests|^json$/i.test(String(err.message || "").trim());
+  }
+
   // Same transport rule as the ArcGIS JS SDK: GET when short, form-encoded POST when long.
   async function arcgisRequest(url, params) {
     let lastErr = null;
-    for (let attempt = 0; attempt <= 3; attempt++) {
+    for (let attempt = 0; attempt <= 6; attempt++) {
       if (attempt > 0) await new Promise(function (r) { setTimeout(r, 400 * Math.pow(2, attempt - 1) + Math.random() * 200); });
       try { return await arcgisRequestOnce(url, params); }
       catch (e) { lastErr = e; if (!(e && e.transient) && !(e instanceof TypeError)) throw e; }
@@ -158,18 +200,72 @@
         });
     if (!res.ok) { const he = new Error("HTTP " + res.status + " " + res.statusText + " from " + url); he.transient = res.status === 429 || res.status >= 500; throw he; }
     const json = await res.json();
-    if (json && json.error) throw new Error(describeError(json.error));
+    if (json && json.error) { const ae = new Error(describeError(json.error)); ae.transient = isRetryableServerError(json.error); throw ae; }
     return json;
   }
 
-  async function fetchObjectIds(serviceUrl, where) {
-    const data = await arcgisRequest(baseUrl(serviceUrl) + "/query", { where: where || "1=1", returnIdsOnly: "true" });
-    return data.objectIds || [];
+  function oidOf(f, oidField) {
+    const a = f && f.attributes;
+    if (!a) return undefined;
+    let v = a[oidField];
+    if (v === undefined) {
+      const lower = oidField.toLowerCase();
+      for (const k in a) { if (k.toLowerCase() === lower) { v = a[k]; break; } }
+    }
+    return v === undefined || v === null ? undefined : Number(v);
   }
 
   async function fetchCount(serviceUrl, where) {
     const data = await arcgisRequest(baseUrl(serviceUrl) + "/query", { where: where || "1=1", returnCountOnly: "true" });
     return typeof data.count === "number" ? data.count : null;
+  }
+
+  // Features that have no geometry never match a spatial filter, so (all features) - (features inside the whole world)
+  // estimates how many records have no geometry. Returns null when the server cannot answer.
+  async function fetchNoGeometryEstimate(serviceUrl, where, total) {
+    try {
+      const data = await arcgisRequest(baseUrl(serviceUrl) + "/query", {
+        where: where || "1=1", returnCountOnly: "true",
+        geometry: "-180,-90,180,90", geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
+      });
+      if (typeof data.count !== "number" || total === null || total === undefined) return null;
+      return Math.max(0, total - data.count);
+    } catch (e) { return null; }
+  }
+
+  // Object IDs of the layer. Some servers cut this list at their record limit, so it is compared with the server's own count;
+  // when the list is short the IDs are collected page by page instead.
+  async function fetchObjectIds(serviceUrl, where, info) {
+    const data = await arcgisRequest(baseUrl(serviceUrl) + "/query", { where: where || "1=1", returnIdsOnly: "true" });
+    let ids = Array.from(new Set(data.objectIds || []));
+    let count = null;
+    try { count = await fetchCount(serviceUrl, where); } catch (e) { /* the count is only used to check the list */ }
+    if (count !== null && count > ids.length && info) {
+      log("The server listed " + ids.length.toLocaleString() + " IDs but reports " + count.toLocaleString() + " features. Collecting the IDs page by page instead...");
+      const paged = await listIdsByPaging(serviceUrl, where, info);
+      if (paged.length >= ids.length) ids = paged;
+    }
+    return ids;
+  }
+
+  async function listIdsByPaging(serviceUrl, where, info) {
+    const base = baseUrl(serviceUrl);
+    const oid = info.oidField;
+    const size = Math.max(100, Math.min(info.maxRecordCount || 1000, 2000));
+    const ids = [];
+    let last = null;
+    for (;;) {
+      const w = (where ? "(" + where + ")" : "1=1") + (last === null ? "" : " AND " + oid + " > " + last);
+      const data = await arcgisRequest(base + "/query", { where: w, outFields: oid, returnGeometry: "false", orderByFields: oid + " ASC", resultRecordCount: String(size) });
+      const feats = data.features || [];
+      if (!feats.length) break;
+      let progressed = false;
+      for (const f of feats) { const id = oidOf(f, oid); if (id !== undefined && (last === null || id > last)) { ids.push(id); last = id; progressed = true; } }
+      if (!progressed) break;
+      setDetail("Listing features: " + ids.length.toLocaleString() + "...");
+      if (feats.length < size && !data.exceededTransferLimit) break;
+    }
+    return ids;
   }
 
   // Esri spatial reference -> a name GDAL understands (EPSG:n, ESRI:n or WKT).
@@ -219,7 +315,7 @@
     if (g.rings) return g.rings.every(function (r) { return r && r.length > 1; });
     if (g.paths) return g.paths.every(function (p) { return p && p.length > 0; });
     if (g.points) return g.points.length > 0;
-    return g.x !== undefined && g.y !== undefined;
+    return g.x !== undefined && g.x !== null && g.y !== undefined && g.y !== null;
   }
 
   // One page of Esri JSON features. Mirrors geodatadownloader: where OID IN (...), f=json, outSR=4326.
@@ -250,20 +346,48 @@
     throw new Error("Query failed for feature " + oidField + "=" + ids[0] + ": " + (lastError && lastError.message));
   }
 
+  // A page whose every listed ID must come back. Skipped IDs are asked for again in smaller groups.
+  async function fetchPageVerified(base, oidField, ids, opts) {
+    const want = {};
+    ids.forEach(function (id) { want[id] = 1; });
+    const got = {};
+    function take(feats) {
+      for (const f of feats) { const id = oidOf(f, oidField); if (id !== undefined && want[id] && !got[id]) got[id] = f; }
+    }
+    take(await queryPage(base, oidField, ids, opts));
+    for (const size of [25, 5, 1]) {
+      const missing = ids.filter(function (id) { return !got[id]; });
+      if (!missing.length) break;
+      for (let i = 0; i < missing.length; i += size) {
+        try { take(await queryPage(base, oidField, missing.slice(i, i + size), opts)); } catch (e) { /* stays missing, reported at the end */ }
+      }
+    }
+    return { features: ids.filter(function (id) { return got[id]; }).map(function (id) { return got[id]; }), missing: ids.filter(function (id) { return !got[id]; }) };
+  }
+
+  // Esri JSON -> GeoJSON features. A feature with missing or unusable geometry keeps all its attributes and gets a null geometry.
+  function toGeoJsonFeatures(esriFeatures) {
+    const prepared = esriFeatures.map(function (f) { return hasValidGeometry(f) ? f : { attributes: f.attributes || {} }; });
+    const fc = window.Terraformer.arcgisToGeoJSON({ features: prepared, spatialReference: { wkid: 4326 } });
+    return fc.features || [];
+  }
+
+  // Returns { features, missing }. Nothing is dropped: IDs the server will not return are listed in "missing".
   async function fetchFeaturesBatch(serviceUrl, ids, oidField, onProgress, opts) {
     const base = baseUrl(serviceUrl);
     const pages = [];
     for (let i = 0; i < ids.length; i += PAGE_SIZE) pages.push(ids.slice(i, i + PAGE_SIZE));
     const results = new Array(pages.length);
+    const missing = [];
     let next = 0;
     let done = 0;
     async function worker() {
       while (true) {
         const i = next++;
         if (i >= pages.length) return;
-        const esriFeatures = (await queryPage(base, oidField, pages[i], opts)).filter(hasValidGeometry);
-        const fc = window.Terraformer.arcgisToGeoJSON({ features: esriFeatures, spatialReference: { wkid: 4326 } });
-        results[i] = fc.features || [];
+        const r = await fetchPageVerified(base, oidField, pages[i], opts);
+        results[i] = toGeoJsonFeatures(r.features);
+        r.missing.forEach(function (id) { missing.push(id); });
         done++;
         onProgress(done, pages.length);
       }
@@ -271,7 +395,7 @@
     const workers = [];
     for (let w = 0; w < Math.min(CONCURRENCY, pages.length); w++) workers.push(worker());
     await Promise.all(workers);
-    return [].concat.apply([], results);
+    return { features: [].concat.apply([], results), missing: missing.sort(function (a, b) { return a - b; }) };
   }
 
   var WFS_PAGE_SIZE = 1000;
@@ -394,7 +518,7 @@
     if (vp[0] === 1 && vp[1] === 0) {
       const only = await wfsRequestPage(ctx, 0, undefined);
       onProgress(only.features.length, only.features.length);
-      return { features: only.features, crs: only.crs };
+      return { features: only.features, crs: only.crs, total: undefined };
     }
 
     const hits = await wfsHits(ctx);
@@ -446,7 +570,7 @@
       }
     }
     onProgress(features.length, total !== undefined ? total : features.length);
-    return { features: features, crs: crs };
+    return { features: features, crs: crs, total: total };
   }
 
   function applyDateFormatting(features, fieldTypes) {
@@ -466,70 +590,227 @@
   function $(id) { return document.getElementById(id); }
 
   var GEOM_LABELS = { esriGeometryPolygon: "polygons", esriGeometryPolyline: "lines", esriGeometryPoint: "points", esriGeometryMultipoint: "points", esriGeometryEnvelope: "envelopes" };
+  var SHP_TYPES = { esriGeometryPolygon: 1, esriGeometryPolyline: 1, esriGeometryPoint: 1, esriGeometryMultipoint: 1 };
 
-  // Single-layer "Download now" check: count the features (optionally filtered) before downloading.
-  // Small layers start by themselves. Big ones wait here so the tab does not run out of memory.
-  async function runPreflight(layer, format, where) {
-    setTitle("Checking the layer...");
-    setDetail("Reading layer details and counting features...");
-    const info = await fetchLayerInfo(layer.url);
-    let count = await fetchCount(layer.url, where);
-    if (count !== null && count > 0 && (count <= GDAL_AUTO || isStreamFormat(format))) return { format: format, where: where, info: info, count: count };
+  // What each format limits or changes. Shown before the download starts.
+  var FORMAT_NOTES = {
+    shp: "Shapefile limits: field names are cut to 10 characters (the full names are listed in a _field_names.txt file inside the zip), text values are cut at 254 characters, numbers keep up to 15 decimals, one file holds one geometry type, and a part is split off before 2 GB. Records without geometry are kept with an empty shape.",
+    geojson: "GeoJSON has no size limit here. Records without geometry are kept with \"geometry\": null. All fields and values are kept.",
+    csv: "CSV has no size limit here, but it carries no coordinate system and no field types. Geometry is written as WKT text; records without geometry have an empty WKT cell.",
+    gpkg: "GeoPackage is built in this tab's memory and holds up to " + GDAL_MAX.toLocaleString() + " features. For bigger layers choose Shapefile, GeoJSON or CSV. Records without geometry are kept.",
+    kml: "KML is built in this tab's memory and holds up to " + GDAL_MAX.toLocaleString() + " features. KML is always WGS84, so the original coordinate system cannot be kept, and values are written as text. Records without geometry become placemarks with no location.",
+    gpx: "GPX is always WGS84 and can only hold points and tracks. It cannot store a record that has no geometry, and up to " + GDAL_MAX.toLocaleString() + " features fit in memory.",
+  };
 
-    $("spinner").style.display = "none";
-    setTitle(layer.name);
-    setDetail("");
-    $("pre").style.display = "flex";
-    $("preFormat").value = format;
-    $("preWhere").value = where;
-    if (window.CONFIG.whereHint) $("preWhere").placeholder = "e.g. " + String(window.CONFIG.whereHint);
-    const crsLabel = srsLabel(srsString(info.sr)) || "unknown coordinate system";
-    $("preFields").textContent = info.fieldNames.length ? "Fields: " + info.fieldNames.slice(0, 14).join(", ") + (info.fieldNames.length > 14 ? ", ..." : "") : "";
-
-    function render(message) {
-      const geom = GEOM_LABELS[info.geometryType] || "features";
-      const fmt = $("preFormat").value;
-      $("preFacts").textContent = (count === null ? "Could not count the features" : count.toLocaleString() + " " + geom) + " \u00b7 " + crsLabel;
-      let warn = message || "";
-      let blocked = false;
-      if (!warn) {
-        if (count === 0) { warn = "No features match. Change the filter."; blocked = true; }
-        else if (!isStreamFormat(fmt) && count !== null && count > GDAL_MAX) { warn = "GeoPackage and KML are built in memory and are limited to " + GDAL_MAX.toLocaleString() + " features. Choose Shapefile, GeoJSON or CSV: those are written straight to disk and have no size limit."; blocked = true; }
-        else if (!isStreamFormat(fmt) && count !== null && count > GDAL_AUTO) { warn = "This is a large layer for GeoPackage/KML. It is built in this tab's memory and can run out of memory on a small computer. Shapefile, GeoJSON and CSV have no such limit."; }
-        else if (count === null) { warn = "The server did not report a count. You can still try the download."; }
-      } else blocked = count === 0;
-      const w = $("preWarn");
-      w.style.display = warn ? "block" : "none";
-      w.textContent = warn;
-      $("preStart").disabled = blocked;
-    }
-    render();
-
-    $("preFormat").onchange = function () { render(); };
-    return new Promise(function (resolve) {
-      let busy = false;
-      async function recount() {
-        const w = $("preWhere").value.trim();
-        try { count = await fetchCount(layer.url, w); render(); return true; }
-        catch (e) { count = null; render("The server rejected that filter: " + (e && e.message ? e.message : e)); $("preStart").disabled = true; return false; }
-      }
-      $("preCheck").onclick = async function () { if (busy) return; busy = true; await recount(); busy = false; };
-      $("preStart").onclick = async function () {
-        if (busy) return; busy = true;
-        const ok = await recount();
-        busy = false;
-        if (!ok || $("preStart").disabled) return;
-        if (!isStreamFormat($("preFormat").value) && count !== null && count > GDAL_MAX) return;
-        $("pre").style.display = "none";
-        $("spinner").style.display = "block";
-        resolve({ format: $("preFormat").value, where: $("preWhere").value.trim(), info: info, count: count });
-      };
+  function setActions(list) {
+    const el = $("actions");
+    el.innerHTML = "";
+    el.style.display = list.length ? "flex" : "none";
+    list.forEach(function (b) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = b.primary ? "close-btn" : "sec-btn";
+      x.textContent = b.label;
+      x.onclick = b.onClick;
+      el.appendChild(x);
     });
   }
 
-  function setBar(frac) {
-    $("bar").style.display = "block";
-    $("barFill").style.width = Math.max(0, Math.min(100, Math.round(frac * 1000) / 10)) + "%";
+  // Ask the user to pick one of several buttons. Resolves with the chosen value.
+  function askChoice(title, detail, buttons) {
+    $("spinner").style.display = "none";
+    $("bar").style.display = "none";
+    $("cancelRow").style.display = "none";
+    setTitle(title);
+    setDetail(detail);
+    return new Promise(function (resolve) {
+      setActions(buttons.map(function (b) {
+        return { label: b.label, primary: b.primary, onClick: function () { setActions([]); $("spinner").style.display = "block"; resolve(b.value); } };
+      }));
+    });
+  }
+
+  function showReport(rows) {
+    const el = $("report");
+    el.style.display = "block";
+    el.innerHTML = "";
+    const t = document.createElement("table");
+    rows.forEach(function (r) {
+      const tr = document.createElement("tr");
+      if (r.cls) tr.className = r.cls;
+      const a = document.createElement("td"); a.textContent = r.label;
+      const b = document.createElement("td"); b.textContent = r.value;
+      tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
+    });
+    el.appendChild(t);
+  }
+
+  function showIds(ids) {
+    const el = $("ids");
+    el.style.display = ids && ids.length ? "block" : "none";
+    el.textContent = ids && ids.length ? "Missing IDs (" + ids.length.toLocaleString() + "): " + ids.join(", ") : "";
+  }
+
+  function saveFile(blobOrFile, name) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blobOrFile);
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function n(x) { return x === null || x === undefined ? "not reported" : Number(x).toLocaleString(); }
+
+  // The check that decides whether a download may be called a success.
+  function verdictRows(serverTotal, listed, saved, nullGeom) {
+    const matches = (serverTotal === null || serverTotal === saved) && listed === saved;
+    const rows = [
+      { label: "Server total (feature count)", value: n(serverTotal) },
+      { label: "Features listed by the server (IDs)", value: n(listed) },
+      { label: "Features saved in the file", value: n(saved), cls: matches ? "good" : "bad" },
+    ];
+    if (nullGeom) rows.push({ label: "Of those, without geometry (kept, empty geometry)", value: n(nullGeom) });
+    return { rows: rows, ok: matches };
+  }
+
+  function failIncomplete(opts) {
+    // opts: { message, serverTotal, listed, saved, nullGeom, missing, partial: {blob,name}, retry }
+    $("spinner").style.display = "none";
+    $("bar").style.display = "none";
+    $("keep").style.display = "none";
+    $("cancelRow").style.display = "none";
+    setTitle("Download incomplete");
+    setDetail("");
+    showError(opts.message);
+    $("spinner").style.display = "none";
+    const v = verdictRows(opts.serverTotal, opts.listed, opts.saved, opts.nullGeom);
+    v.rows[2].cls = "bad";
+    showReport(v.rows);
+    showIds(opts.missing);
+    const actions = [];
+    if (opts.retry) actions.push({ label: "Try again", primary: true, onClick: opts.retry });
+    if (opts.missing && opts.missing.length) actions.push({ label: "Save the list of missing IDs (.txt)", onClick: function () { saveFile(new Blob([opts.missing.join("\n") + "\n"], { type: "text/plain" }), "missing_ids.txt"); } });
+    if (opts.partial) actions.push({ label: "Save the incomplete file anyway", onClick: function () { saveFile(opts.partial.blob, opts.partial.name.replace(/(\.[^.]+)$/, "_INCOMPLETE$1")); } });
+    setActions(actions);
+  }
+
+  // Layers too big for memory: stream Shapefile / GeoJSON / CSV straight to disk.
+  // The prepared "job" holds everything needed to start again, so a paused or failed download can be resumed.
+  async function runStreamExport(job) {
+    const gdalNeeded = job.format === "shp";
+    if (!window.GddStream) throw new Error("The large-download engine did not load. Reload this page and try again.");
+    $("keep").style.display = "block";
+    setTitle("Downloading " + job.layer.name);
+    const srs = job.layerSrs || "EPSG:4326";
+    let prjText = job.prjText || null;
+    if (job.format === "shp" && !prjText) { setDetail("Preparing the projection file..."); prjText = await makePrj(await getGdal(), srs); job.prjText = prjText; }
+
+    const ctx = {
+      layerName: job.layer.name,
+      base: baseUrl(job.layer.url),
+      where: job.where,
+      info: job.layerInfo,
+      ids: job.ids,
+      format: job.format,
+      native: job.native,
+      rawDates: job.rawDates,
+      srs: srs,
+      outSR: job.queryOpts.outSR || null,
+      fileBase: job.fileBase || job.safeName,
+      maxRecordCount: job.layerInfo.maxRecordCount,
+      partBytes: window.CONFIG.partBytes,
+      forceZip64: window.CONFIG.forceZip64,
+      prjText: prjText,
+      resume: job.resume,
+      deps: { arcgisRequest: arcgisRequest, hasValidGeometry: hasValidGeometry, applyDateFormatting: applyDateFormatting, Terraformer: window.Terraformer },
+      ui: {
+        status: setDetail,
+        progress: function (frac, text) { setBar(frac); if (text) setDetail(text); },
+        log: log,
+      },
+    };
+
+    $("cancelRow").style.display = "flex";
+    $("cancelBtn").disabled = false;
+    $("cancelBtn").textContent = "Cancel (progress is kept so you can resume)";
+    $("cancelBtn").onclick = function () { $("cancelBtn").disabled = true; $("cancelBtn").textContent = "Stopping..."; ctx.cancel && ctx.cancel(); };
+
+    let res;
+    try {
+      res = await window.GddStream.run(ctx);
+    } catch (err) {
+      $("cancelRow").style.display = "none";
+      if (err && err.resumable) {
+        $("spinner").style.display = "none";
+        showError((err.message || "The download stopped.") + " What was already saved is kept on this computer, so you can continue from where it stopped.");
+        const choice = await new Promise(function (resolve) {
+          setActions([
+            { label: "Resume the download", primary: true, onClick: function () { resolve("resume"); } },
+            { label: "Discard and close", onClick: function () { resolve("discard"); } },
+          ]);
+        });
+        $("error").style.display = "none";
+        setActions([]);
+        if (choice === "resume") { $("spinner").style.display = "block"; job.resume = true; return { again: true }; }
+        await window.GddStream.discard(ctx);
+        window.close();
+        return { again: false };
+      }
+      throw err;
+    }
+    $("cancelRow").style.display = "none";
+
+    if (res.cancelled) {
+      $("bar").style.display = "none";
+      $("keep").style.display = "none";
+      const again = await askChoice(
+        "Download paused",
+        res.saved.toLocaleString() + " of " + res.total.toLocaleString() + " features are saved on this computer. Resume now, or come back later and start the same download again: it continues from here (kept for 7 days in this browser).",
+        [{ label: "Resume", primary: true, value: true }, { label: "Discard progress", value: false }]
+      );
+      if (again) { job.resume = true; return { again: true }; }
+      await window.GddStream.discard(ctx);
+      showDone("The saved progress was discarded.");
+      return { again: false };
+    }
+
+    // ---- verification: what the server has vs. what was saved
+    let serverTotal = job.serverCount;
+    try { const fresh = await fetchCount(job.layer.url, job.where); if (fresh !== null) serverTotal = fresh; } catch (e) { /* keep the earlier count */ }
+    const v = verdictRows(serverTotal, res.listed, res.features, res.nullGeometry);
+    if (!v.ok || !res.complete) {
+      const why = res.missing && res.missing.length
+        ? res.missing.length.toLocaleString() + " feature(s) could not be downloaded, even after asking the server again."
+        : "The number of features saved (" + n(res.features) + ") does not match the server's count (" + n(serverTotal) + ").";
+      await new Promise(function (resolve) {
+        failIncomplete({ message: "This download is NOT complete. " + why + " Nothing was dropped silently, and no success is reported.", serverTotal: serverTotal, listed: res.listed, saved: res.features, nullGeom: res.nullGeometry, missing: res.missing, partial: { blob: res.file, name: res.filename }, retry: resolve });
+      });
+      $("error").style.display = "none"; $("report").style.display = "none"; showIds([]); setActions([]);
+      $("spinner").style.display = "block";
+      job.resume = false;
+      return { again: true };
+    }
+
+    setTitle("Starting download...");
+    saveFile(res.file, res.filename);
+    let note = "";
+    if (job.native) note = job.format === "csv" ? " CSV files carry no projection information: the coordinates are in " + srsLabel(srs) + "." : " Coordinate system: " + srsLabel(srs) + ".";
+    if (job.rawDates) note += " Dates are the raw server values (milliseconds since 1970).";
+    if (res.parts > 1) note += " The shapefile was split into " + res.parts + " parts because one shapefile cannot pass 2 GB.";
+    $("keep").style.display = "none";
+    $("bar").style.display = "none";
+    showReport(v.rows.map(function (r, i) { return i === 2 ? Object.assign({}, r, { cls: "good" }) : r; }));
+    showDone(res.filename + " has been saved to your downloads. Server total and saved count match (" + n(res.features) + ")." + note);
+    return { again: false };
+  }
+
+  // Runs the stream download; when the user resumes or retries, it simply runs again.
+  async function streamLoop(job) {
+    for (;;) {
+      const r = await runStreamExport(job);
+      if (!r || !r.again) return;
+    }
   }
 
   // The shapefile .prj text for a coordinate system, produced by GDAL from a one-point probe file.
@@ -545,48 +826,116 @@
     return new TextDecoder().decode(bytes);
   }
 
-  // Layers too big for memory: stream Shapefile / GeoJSON / CSV straight to disk.
-  async function runStreamExport(gdal, layer, layerInfo, ids, format, native, layerSrs, queryOpts, fileBase, safeName) {
-    if (!window.GddStream) throw new Error("The large-download engine did not load. Reload this page and try again.");
-    $("keep").style.display = "block";
-    setTitle("Downloading " + layer.name);
-    const srs = layerSrs || "EPSG:4326";
-    let prjText = null;
-    if (format === "shp") { setDetail("Preparing the projection file..."); prjText = await makePrj(gdal, srs); }
-    const res = await window.GddStream.run({
-      layerName: layer.name,
-      base: baseUrl(layer.url),
-      info: layerInfo,
-      ids: ids,
-      format: format,
-      native: native,
-      srs: srs,
-      outSR: queryOpts.outSR || null,
-      fileBase: fileBase || safeName,
-      maxRecordCount: layerInfo.maxRecordCount,
-      partBytes: window.CONFIG.partBytes,
-      forceZip64: window.CONFIG.forceZip64,
-      prjText: prjText,
-      deps: { arcgisRequest: arcgisRequest, hasValidGeometry: hasValidGeometry, applyDateFormatting: applyDateFormatting, Terraformer: window.Terraformer },
-      ui: {
-        status: setDetail,
-        progress: function (frac, text) { setBar(frac); if (text) setDetail(text); },
-        log: log,
-      },
+  var gdalPromise = null;
+  function getGdal() {
+    if (!gdalPromise) {
+      if (typeof window.initGdalJs !== "function") throw new Error("GDAL WebAssembly did not load from the CDN.");
+      gdalPromise = window.initGdalJs({ path: "https://cdn.jsdelivr.net/npm/gdal3.js@2.8.1/dist/package", useWorker: false });
+    }
+    return gdalPromise;
+  }
+
+  function setBar(frac) {
+    $("bar").style.display = "block";
+    $("barFill").style.width = Math.max(0, Math.min(100, Math.round(frac * 1000) / 10)) + "%";
+  }
+
+  // Single-layer export: show the layer facts, the format limits and every change a format forces BEFORE anything is downloaded.
+  async function runPreflight(layer, start) {
+    setTitle("Checking the layer...");
+    setDetail("Reading layer details and counting features...");
+    const info = await fetchLayerInfo(layer.url);
+    let count = await fetchCount(layer.url, start.where);
+    let nullEst = count ? await fetchNoGeometryEstimate(layer.url, start.where, count) : null;
+
+    $("spinner").style.display = "none";
+    setTitle(layer.name);
+    setDetail("");
+    $("pre").style.display = "flex";
+    $("log").style.display = "none";
+    $("preFormat").value = start.format;
+    $("preWhere").value = start.where;
+    $("preCrs").value = start.native ? "native" : "wgs84";
+    $("preDates").value = start.rawDates ? "raw" : "iso";
+    if (window.CONFIG.whereHint) $("preWhere").placeholder = "e.g. " + String(window.CONFIG.whereHint);
+    const crsLabel = srsLabel(srsString(info.sr)) || "unknown coordinate system";
+    $("preFields").textContent = info.fieldNames.length ? "Fields: " + info.fieldNames.slice(0, 14).join(", ") + (info.fieldNames.length > 14 ? ", ..." : "") : "";
+    const nativeOk = !!srsString(info.sr);
+    if (!nativeOk) { $("preCrs").value = "wgs84"; $("preCrs").querySelector('option[value="native"]').disabled = true; }
+
+    function shapefileChanges() {
+      const longNames = info.fields.filter(function (f) { return f.name && f.name.length > 10 && f.type !== "esriFieldTypeGeometry"; }).map(function (f) { return f.name; });
+      const longText = info.fields.filter(function (f) { return f.type === "esriFieldTypeString" && (f.length || 0) > 254; }).map(function (f) { return f.name + " (" + f.length + ")"; });
+      return { longNames: longNames, longText: longText };
+    }
+
+    function render(message) {
+      const geom = GEOM_LABELS[info.geometryType] || "features";
+      const fmt = $("preFormat").value;
+      const rawDates = $("preDates").value === "raw";
+      const native = $("preCrs").value === "native";
+      $("preFacts").textContent = (count === null ? "Could not count the features" : count.toLocaleString() + " " + geom) + " · " + crsLabel + (nullEst !== null && nullEst > 0 ? " · about " + nullEst.toLocaleString() + " without geometry" : "");
+      $("preFormatNote").textContent = FORMAT_NOTES[fmt] || "";
+
+      let warn = message || "";
+      let blocked = false;
+      if (!warn) {
+        if (count === 0) { warn = "No features match. Change the filter."; blocked = true; }
+        else if (!isStreamFormat(fmt) && count !== null && count > GDAL_MAX) { warn = (fmt === "gpkg" ? "GeoPackage" : fmt === "kml" ? "KML" : "GPX") + " is limited to " + GDAL_MAX.toLocaleString() + " features and this layer has " + count.toLocaleString() + ". Choose Shapefile, GeoJSON or CSV: those are written straight to disk and have no size limit."; blocked = true; }
+        else if (fmt === "shp" && !SHP_TYPES[info.geometryType]) { warn = "A Shapefile cannot store this kind of layer (" + (info.geometryType || "no geometry") + "). Choose GeoJSON, CSV or GeoPackage."; blocked = true; }
+        else if (fmt === "gpx" && nullEst !== null && nullEst > 0) { warn = "About " + nullEst.toLocaleString() + " features have no geometry and GPX cannot store them, so nothing would be saved for those records. Choose GeoJSON, CSV, Shapefile or GeoPackage, which keep them."; blocked = true; }
+        else if (count === null) { warn = "The server did not report a count. You can still try the download."; }
+        else if (fmt === "gpx") { warn = "GPX cannot store records without geometry. If this layer has any, the download stops and asks you to pick another format instead of leaving them out."; }
+        else if (nullEst === null && !blocked) { warn = ""; }
+      }
+      const w = $("preWarn");
+      w.style.display = warn ? "block" : "none";
+      w.textContent = warn;
+
+      // changes a format forces: listed first, and acknowledged
+      const fw = [];
+      let needAck = false;
+      if (fmt === "shp") {
+        const ch = shapefileChanges();
+        if (ch.longNames.length) { fw.push(ch.longNames.length + " field name(s) are longer than 10 characters and will be shortened: " + ch.longNames.slice(0, 6).join(", ") + (ch.longNames.length > 6 ? ", ..." : "") + "."); needAck = true; }
+        if (ch.longText.length) { fw.push("Text fields that can hold more than 254 characters will be cut at 254: " + ch.longText.slice(0, 4).join(", ") + (ch.longText.length > 4 ? ", ..." : "") + "."); needAck = true; }
+        if (rawDates) fw.push("Date fields are written as plain numbers (milliseconds since 1970), because the raw server value is kept.");
+      }
+      if ((fmt === "kml" || fmt === "gpx") && native) fw.push("KML and GPX are always WGS84, so the data will be reprojected from " + crsLabel + ".");
+      if (fmt === "csv" && native) fw.push("CSV has no place for a coordinate system: the coordinates will be in " + crsLabel + ".");
+      if ((fmt === "kml" || fmt === "gpx" || fmt === "gpkg") && rawDates) fw.push("Raw dates are stored as numbers.");
+      if (fmt === "kml") { needAck = needAck || false; }
+      const fwEl = $("preFieldWarn");
+      fwEl.style.display = fw.length ? "block" : "none";
+      fwEl.textContent = fw.join(" ");
+      $("preAckRow").style.display = needAck ? "flex" : "none";
+      if (needAck) $("preAckText").textContent = "I understand these changes, continue anyway.";
+      if (!needAck) $("preAck").checked = false;
+      $("preStart").disabled = blocked || (needAck && !$("preAck").checked);
+    }
+    render();
+
+    ["preFormat", "preCrs", "preDates"].forEach(function (id) { $(id).onchange = function () { render(); }; });
+    $("preAck").onchange = function () { render(); };
+    return new Promise(function (resolve) {
+      let busy = false;
+      async function recount() {
+        const w = $("preWhere").value.trim();
+        try { count = await fetchCount(layer.url, w); nullEst = count ? await fetchNoGeometryEstimate(layer.url, w, count) : null; render(); return true; }
+        catch (e) { count = null; nullEst = null; render("The server rejected that filter: " + (e && e.message ? e.message : e)); $("preStart").disabled = true; return false; }
+      }
+      $("preCheck").onclick = async function () { if (busy) return; busy = true; await recount(); busy = false; };
+      $("preStart").onclick = async function () {
+        if (busy) return; busy = true;
+        const ok = await recount();
+        busy = false;
+        if (!ok || $("preStart").disabled) return;
+        $("pre").style.display = "none";
+        $("log").style.display = "";
+        $("spinner").style.display = "block";
+        resolve({ format: $("preFormat").value, where: $("preWhere").value.trim(), native: $("preCrs").value === "native", rawDates: $("preDates").value === "raw", info: info, count: count });
+      };
     });
-    setTitle("Starting download...");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(res.file);
-    link.download = res.filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    let note = "";
-    if (native) note = format === "csv" ? " CSV files carry no projection information: the coordinates are in " + srsLabel(srs) + "." : " Coordinate system: " + srsLabel(srs) + ".";
-    if (res.parts > 1) note += " The shapefile was split into " + res.parts + " parts because one shapefile cannot pass 2 GB.";
-    $("keep").style.display = "none";
-    $("bar").style.display = "none";
-    showDone(res.filename + " (" + res.features.toLocaleString() + " features) has been saved to your downloads." + note);
   }
 
   async function run() {
@@ -594,38 +943,93 @@
       const layers = window.CONFIG.layers;
       let format = window.CONFIG.format;
       let where = String(window.CONFIG.where || "").trim();
-      const native = window.CONFIG.crs === "native";
+      let native = window.CONFIG.crs === "native";
+      let rawDates = window.CONFIG.dates === "raw" || window.CONFIG.rawDates === true;
       const fileBase = window.CONFIG.filename ? String(window.CONFIG.filename).replace(/[^a-zA-Z0-9_-]/g, "_") : "";
 
       setTitle("Validating layer endpoints...");
       for (const layer of layers) {
         if (layer.type === "wfs") continue;
         setDetail(`Checking connection to ${layer.name}...`);
-        const res = await fetch(`${baseUrl(layer.url)}?f=pjson`);
-        if (!res.ok) throw new Error(`Cannot reach "${layer.name}" (HTTP ${res.status}).`);
-        const meta = await res.json();
-        if (meta.error) throw new Error(meta.error.message || `ArcGIS service error for "${layer.name}".`);
+        await arcgisRequest(baseUrl(layer.url), {}); // retries temporary server errors, throws the server's own message otherwise
       }
 
       if (window.CONFIG.preflight && layers.length === 1 && layers[0].type !== "wfs") {
-        const pre = await runPreflight(layers[0], format, where);
+        const pre = await runPreflight(layers[0], { format: format, where: where, native: native, rawDates: rawDates });
         format = pre.format;
         where = pre.where;
+        native = pre.native;
+        rawDates = pre.rawDates;
       }
 
+      // ---- single ArcGIS layer in Shapefile / GeoJSON / CSV: streamed to disk, verified, resumable
+      if (layers.length === 1 && layers[0].type !== "wfs" && isStreamFormat(format)) {
+        if (!window.Terraformer || typeof window.Terraformer.arcgisToGeoJSON !== "function") throw new Error("Esri JSON converter did not load from the CDN.");
+        const layer = layers[0];
+        const safeName = layer.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+        setTitle("Reading the layer...");
+        setDetail("Reading field metadata...");
+        const layerInfo = await fetchLayerInfo(layer.url);
+        const queryOpts = {};
+        let layerSrs = null;
+        if (native) {
+          layerSrs = srsString(layerInfo.sr);
+          queryOpts.native = true;
+          queryOpts.outSR = outSrParam(layerInfo.sr);
+          if (!layerSrs) throw new Error(`"${layer.name}" does not report its coordinate system, so its original projection cannot be kept. Choose WGS84 instead.`);
+          log(`${layer.name}: keeping the original coordinate system (${layerSrs}).`);
+        }
+        setDetail("Counting features...");
+        let serverCount = null;
+        try { serverCount = await fetchCount(layer.url, where); } catch (e) { /* optional */ }
+        setDetail(where ? "Fetching Object IDs for the filter..." : "Fetching Object IDs from the server...");
+        const ids = await fetchObjectIds(layer.url, where, layerInfo);
+        if (!ids || ids.length === 0) throw new Error(`No features or Object IDs returned for layer "${layer.name}".`);
+        log(`${layer.name}: ${ids.length.toLocaleString()} features found.` + (serverCount !== null ? ` Server total: ${serverCount.toLocaleString()}.` : ""));
+
+        const job = { layer: layer, layerInfo: layerInfo, ids: ids, format: format, native: native, rawDates: rawDates, where: where, layerSrs: layerSrs, queryOpts: queryOpts, fileBase: fileBase, safeName: safeName, serverCount: serverCount, resume: true };
+
+        // a paused download of exactly this data? offer to continue it
+        if (window.GddStream && window.GddStream.checkResume) {
+          const found = await window.GddStream.checkResume({ base: baseUrl(layer.url), where: where, format: format, native: native, rawDates: rawDates, ids: ids.slice(), maxRecordCount: layerInfo.maxRecordCount });
+          if (found && found.done > 0) {
+            const pct = Math.round(found.done / found.total * 100);
+            const resume = await askChoice("Continue a paused download?", "A download of this layer was paused with " + found.done.toLocaleString() + " of " + found.total.toLocaleString() + " features (" + pct + "%) saved on this computer. The layer has not changed since.", [{ label: "Resume (" + pct + "% done)", primary: true, value: true }, { label: "Start over", value: false }]);
+            job.resume = resume;
+            if (!resume) await window.GddStream.discard({ base: baseUrl(layer.url), where: where, format: format, native: native, rawDates: rawDates, ids: ids.slice(), maxRecordCount: layerInfo.maxRecordCount });
+          }
+        }
+        await streamLoop(job);
+        return;
+      }
+
+      // ---- everything else (several layers, GeoPackage, KML, GPX, WFS): built in memory with GDAL, still verified
       setTitle("Initializing download engine...");
       setDetail("Loading GDAL WebAssembly environment from CDN...");
       if (typeof window.JSZip !== "function") throw new Error("JSZip did not load from the CDN.");
       if (!window.Terraformer || typeof window.Terraformer.arcgisToGeoJSON !== "function") throw new Error("Esri JSON converter did not load from the CDN.");
-      if (typeof window.initGdalJs !== "function") throw new Error("GDAL WebAssembly did not load from the CDN.");
       const JSZip = window.JSZip;
-      const gdal = await window.initGdalJs({
-        path: "https://cdn.jsdelivr.net/npm/gdal3.js@2.8.1/dist/package",
-        useWorker: false,
-      });
+      const gdal = await getGdal();
 
       const mainZip = new JSZip();
       const layerDatasets = [];
+      const expectedCounts = {};
+      let totalNullGeom = 0;
+      let totalSaved = 0;
+      let totalListed = 0;
+      let serverTotals = 0;
+      let serverTotalsKnown = true;
+      const notes = [];
+
+      // sum of all layers must fit in memory
+      if (layers.length > 1 || !isStreamFormat(format)) {
+        let sum = 0;
+        for (const layer of layers) {
+          if (layer.type === "wfs") continue;
+          try { const c = await fetchCount(layer.url, where); if (c) sum += c; } catch (e) { /* checked per layer below */ }
+        }
+        if (sum > GDAL_MAX) throw new Error("These layers hold " + sum.toLocaleString() + " features together. " + (isStreamFormat(format) ? "Several layers in one file are built in memory and limited to " + GDAL_MAX.toLocaleString() + " features in total. Export the layers one at a time as Shapefile, GeoJSON or CSV (no size limit)." : (format === "gpkg" ? "GeoPackage" : format === "kml" ? "KML" : "GPX") + " is limited to " + GDAL_MAX.toLocaleString() + " features. Choose Shapefile, GeoJSON or CSV (no size limit), one layer at a time."));
+      }
 
       for (let i = 0; i < layers.length; i++) {
         const layer = layers[i];
@@ -636,15 +1040,27 @@
         let features;
         let layerCrs;
         let layerSrs = null;
+        let listed;
+        let missing = [];
+        let serverCount = null;
         if (layer.type === "wfs") {
           setDetail("Requesting features from the WFS server...");
           const wfsResult = await fetchWfsCollection(layer, function (done, total) {
             setDetail("Downloading features: " + done.toLocaleString() + (total ? " / " + total.toLocaleString() : ""));
           });
           if (!wfsResult.features || wfsResult.features.length === 0) throw new Error(`No features returned for WFS layer "${layer.name}".`);
-          log(`${layer.name}: ${wfsResult.features.length.toLocaleString()} features downloaded.`);
           features = wfsResult.features;
           layerCrs = wfsResult.crs;
+          listed = wfsResult.total !== undefined ? wfsResult.total : null;
+          serverCount = listed;
+          // Paged WFS requests must not overlap or leave gaps: check the ids and the total.
+          const seen = {};
+          let dup = 0;
+          features.forEach(function (f) { if (f && f.id !== undefined && f.id !== null) { if (seen[f.id]) dup++; seen[f.id] = 1; } });
+          if (dup) throw new Error(`The WFS server returned ${dup.toLocaleString()} duplicate feature(s) while paging, so some other features were probably skipped. The download was stopped instead of saving an incomplete file. Try again, or download this layer with the WFS URL in QGIS.`);
+          if (listed !== null && features.length !== listed) throw new Error(`The WFS server reports ${listed.toLocaleString()} features but ${features.length.toLocaleString()} were received. The download was stopped instead of saving an incomplete file.`);
+          if (listed === null) notes.push(`${layer.name}: the WFS server did not report a total, so the count could not be checked.`);
+          log(`${layer.name}: ${features.length.toLocaleString()} features downloaded.`);
         } else {
           setDetail("Reading field metadata...");
           const layerInfo = await fetchLayerInfo(layer.url);
@@ -655,33 +1071,53 @@
             layerSrs = srsString(layerInfo.sr);
             queryOpts.native = true;
             queryOpts.outSR = outSrParam(layerInfo.sr);
-            if (!layerSrs) throw new Error(`"${layer.name}" does not report its coordinate system, so its original projection cannot be kept. Use the Downloader page instead.`);
+            if (!layerSrs) throw new Error(`"${layer.name}" does not report its coordinate system, so its original projection cannot be kept. Choose WGS84 instead.`);
             log(`${layer.name}: keeping the original coordinate system (${layerSrs}).`);
           }
 
+          try { serverCount = await fetchCount(layer.url, where); } catch (e) { /* optional */ }
           setDetail(where ? "Fetching Object IDs for the filter..." : "Fetching Object IDs from FeatureServer...");
-          const ids = await fetchObjectIds(layer.url, where);
+          const ids = await fetchObjectIds(layer.url, where, layerInfo);
           if (!ids || ids.length === 0) throw new Error(`No features or Object IDs returned for layer "${layer.name}".`);
-          log(`${layer.name}: ${ids.length.toLocaleString()} features found.`);
-
-          // Single-layer exports of big layers always use the streaming engine (also when started from the Downloader page, which sends no "preflight" flag).
-          if (layers.length === 1) {
-            if (isStreamFormat(format) && ids.length > GDAL_AUTO) {
-              await runStreamExport(gdal, layer, layerInfo, ids, format, native, layerSrs, queryOpts, fileBase, safeName);
-              return;
-            }
-            if (!isStreamFormat(format) && ids.length > GDAL_MAX) {
-              throw new Error("GeoPackage and KML are limited to " + GDAL_MAX.toLocaleString() + " features. This layer has " + ids.length.toLocaleString() + ". Choose Shapefile, GeoJSON or CSV, which are written straight to disk with no size limit.");
-            }
+          log(`${layer.name}: ${ids.length.toLocaleString()} features found.` + (serverCount !== null ? ` Server total: ${serverCount.toLocaleString()}.` : ""));
+          if (layers.length === 1 && !isStreamFormat(format) && ids.length > GDAL_MAX) {
+            throw new Error((format === "gpkg" ? "GeoPackage" : format === "kml" ? "KML" : "GPX") + " is limited to " + GDAL_MAX.toLocaleString() + " features. This layer has " + ids.length.toLocaleString() + ". Choose Shapefile, GeoJSON or CSV, which are written straight to disk with no size limit.");
           }
 
-          const rawFeatures = await fetchFeaturesBatch(layer.url, ids, layerInfo.oidField, (chunkIndex, totalChunks) => {
+          const batch = await fetchFeaturesBatch(layer.url, ids, layerInfo.oidField, (chunkIndex, totalChunks) => {
             setDetail(`Downloading features: chunk ${chunkIndex} / ${totalChunks}`);
           }, queryOpts);
-          if (!rawFeatures || rawFeatures.length === 0) throw new Error(`Failed to retrieve feature records for layer "${layer.name}".`);
-          features = applyDateFormatting(rawFeatures, fieldTypes);
+          features = batch.features;
+          missing = batch.missing;
+          listed = ids.length;
+          if (!rawDates) features = applyDateFormatting(features, fieldTypes);
+          if (missing.length || features.length !== ids.length || (serverCount !== null && serverCount !== features.length)) {
+            const partial = features.length ? { blob: new Blob([JSON.stringify({ type: "FeatureCollection", features: features })], { type: "application/geo+json" }), name: safeName + ".geojson" } : null;
+            failIncomplete({
+              message: "This download is NOT complete: " + (missing.length ? missing.length.toLocaleString() + " feature(s) could not be downloaded, even after asking the server again." : "the number of features received (" + features.length.toLocaleString() + ") does not match the server's count (" + n(serverCount) + ").") + " Nothing was dropped silently, and no success is reported.",
+              serverTotal: serverCount, listed: ids.length, saved: features.length, nullGeom: features.filter(function (f) { return !f.geometry; }).length, missing: missing, partial: partial,
+              retry: function () { location.reload(); },
+            });
+            return;
+          }
         }
         log(`${layer.name}: ready for conversion.`);
+        const nullCount = features.filter(function (f) { return !f.geometry; }).length;
+        totalNullGeom += nullCount;
+        totalSaved += features.length;
+        totalListed += listed === null ? features.length : listed;
+        if (serverCount === null) serverTotalsKnown = false; else serverTotals += serverCount;
+        expectedCounts[safeName] = features.length;
+        if (nullCount) log(`${layer.name}: ${nullCount.toLocaleString()} features have no usable geometry. They are kept, with an empty geometry and all their attributes.`);
+
+        // A format that cannot hold records without geometry: ask before anything is left out.
+        if (nullCount && !canHoldNoGeometry(format)) {
+          const next = await askChoice("This layer has features without geometry",
+            nullCount.toLocaleString() + " feature(s) of " + layer.name + " have no geometry, and GPX cannot store them. Nothing will be dropped: pick a format that keeps them.",
+            [{ label: "GeoJSON", primary: true, value: "geojson" }, { label: "GeoPackage", value: "gpkg" }, { label: "CSV", value: "csv" }, { label: "Shapefile", value: "shp" }]);
+          format = next;
+          setTitle(`Layer ${i + 1} of ${layers.length}: ${layer.name}`);
+        }
 
         const fc = layerCrs ? { type: "FeatureCollection", crs: layerCrs, features: features } : { type: "FeatureCollection", features: features };
         let rawBytes;
@@ -720,10 +1156,51 @@
         }
       }
 
+      // Count what was actually written and compare with what was put in. Returns a list of problems (empty = all match).
+      async function verifyOutputs(fmt, gpkgPathForCheck) {
+        const problems = [];
+        if (fmt === "gpkg") {
+          const bytes = await gdal.getFileBytes(gpkgPathForCheck);
+          const opened = await gdal.open(new File([bytes], "check.gpkg"));
+          const info = await gdal.ogrinfo(opened.datasets[0], ["-so", "-al", "-json"]);
+          const counts = {};
+          (info.layers || []).forEach(function (l) { counts[l.name] = l.featureCount; });
+          layerDatasets.forEach(function (it) { if (counts[it.name] !== expectedCounts[it.name]) problems.push(it.name + ": wrote " + n(counts[it.name]) + " of " + n(expectedCounts[it.name])); });
+          try { await gdal.close(opened.datasets[0]); } catch (e) { /* ignore */ }
+          return problems;
+        }
+        const outs = await gdal.getOutputFiles();
+        for (const it of layerDatasets) {
+          const mine = outs.filter(function (o) { return o.path.split("/").pop().indexOf(it.name) === 0; });
+          let got = null;
+          if (fmt === "shp") {
+            const dbf = mine.find(function (o) { return /\.dbf$/i.test(o.path); });
+            if (dbf) { const b = await gdal.getFileBytes(dbf.path); got = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(4, true); }
+          } else if (fmt === "kml") {
+            const f = mine.find(function (o) { return /\.kml$/i.test(o.path); });
+            if (f) { const t = new TextDecoder().decode(await gdal.getFileBytes(f.path)); got = (t.match(/<Placemark[\s>]/g) || []).length; }
+          } else if (fmt === "gpx") {
+            const f = mine.find(function (o) { return /\.gpx$/i.test(o.path); });
+            if (f) { const t = new TextDecoder().decode(await gdal.getFileBytes(f.path)); got = (t.match(/<wpt[\s>]|<trk>|<rte>/g) || []).length; }
+          } else {
+            const f = mine.find(function (o) { return /\.(geojson|json|csv)$/i.test(o.path); });
+            if (f) {
+              const bytes = await gdal.getFileBytes(f.path);
+              const opened = await gdal.open(new File([bytes], it.name + (fmt === "csv" ? ".csv" : ".geojson")));
+              const info = await gdal.ogrinfo(opened.datasets[0], ["-so", "-al", "-json"]);
+              got = info.layers && info.layers[0] ? info.layers[0].featureCount : null;
+              try { await gdal.close(opened.datasets[0]); } catch (e) { /* ignore */ }
+            }
+          }
+          if (got !== expectedCounts[it.name]) problems.push(it.name + ": wrote " + n(got) + " of " + n(expectedCounts[it.name]));
+        }
+        return problems;
+      }
+
+      let gpkgPath = null;
       if (format === "gpkg") {
         setTitle("Creating GeoPackage...");
         setDetail("Converting layers into a single .gpkg container...");
-        let gpkgPath = null;
         for (let j = 0; j < layerDatasets.length; j++) {
           const item = layerDatasets[j];
           const options = (j === 0
@@ -733,6 +1210,9 @@
           gpkgPath = await gdal.ogr2ogr(item.dataset, options, "download");
         }
         if (!gpkgPath) throw new Error("GeoPackage generation resulted in empty output.");
+        setDetail("Checking the GeoPackage...");
+        const problems = await verifyOutputs("gpkg", gpkgPath);
+        if (problems.length) throw new Error("The GeoPackage does not contain every feature (" + problems.join("; ") + "). It was not saved.");
         setDetail("Finalizing GeoPackage download...");
         const finalBuffer = await gdal.getFileBytes(gpkgPath);
         blob = new Blob([finalBuffer], { type: "application/x-sqlite3" });
@@ -744,6 +1224,9 @@
           setDetail(`Converting ${item.name} to Shapefile (${k + 1}/${layerDatasets.length})...`);
           await gdal.ogr2ogr(item.dataset, ["-f", "ESRI Shapefile"].concat(aSrs(item)), item.name);
         }
+        setDetail("Checking the Shapefiles...");
+        const problems = await verifyOutputs("shp");
+        if (problems.length) throw new Error("The Shapefile does not contain every feature (" + problems.join("; ") + "). It was not saved.");
         setDetail("Collecting Shapefile components...");
         await collectLayerOutputFiles(mainZip);
         setDetail("Compressing Shapefiles into ZIP archive...");
@@ -762,6 +1245,9 @@
           }
           await gdal.ogr2ogr(item.dataset, options, item.name);
         }
+        setDetail("Checking the output...");
+        const problems = await verifyOutputs(format);
+        if (problems.length) throw new Error("The " + format.toUpperCase() + " file does not contain every feature (" + problems.join("; ") + "). It was not saved.");
         setDetail("Collecting output files...");
         await collectLayerOutputFiles(mainZip);
         setDetail("Compressing archive files...");
@@ -774,19 +1260,17 @@
       }
 
       setTitle("Starting download...");
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      saveFile(blob, filename);
 
       const crsNote = layerDatasets[0] && layerDatasets[0].srs
         ? (format === "kml" || format === "gpx"
             ? " KML and GPX are always WGS84 (EPSG:4326), so the data was reprojected."
             : " Coordinate system: " + srsLabel(layerDatasets[0].srs) + ".")
         : "";
-      showDone(`${filename} has been saved to your downloads.` + crsNote);
+      const dateNote = rawDates ? " Dates are the raw server values (milliseconds since 1970)." : "";
+      const v = verdictRows(serverTotalsKnown ? serverTotals : null, totalListed, totalSaved, totalNullGeom);
+      showReport(v.rows.map(function (r, i) { return i === 2 ? Object.assign({}, r, { cls: "good" }) : r; }));
+      showDone(`${filename} has been saved to your downloads. Every feature was checked: ${totalSaved.toLocaleString()} saved.` + crsNote + dateNote + (notes.length ? " " + notes.join(" ") : ""));
     } catch (err) {
       console.error("Export error:", err);
       showError((err && err.message) || "Failed to complete export pipeline.");

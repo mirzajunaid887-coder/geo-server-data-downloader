@@ -123,6 +123,11 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
           },
           deps: { Terraformer: w.Terraformer },
         });
+        setProgressLog((l) => [
+          ...l,
+          `Checked: ${Number(res.features).toLocaleString()} of ${Number(res.listed).toLocaleString()} features are in the output.` +
+            (res.nullGeometry ? ` ${Number(res.nullGeometry).toLocaleString()} have no usable geometry and were kept with an empty geometry.` : ''),
+        ]);
         setDownloadUrl(URL.createObjectURL(res.file));
         setOutputFileName(res.filename);
         setStatus('done');
@@ -190,6 +195,22 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
       }
       const dataset = openResult.datasets[0];
 
+      // Every feature must make it to the output. Count what is in the file now, and compare after converting.
+      const countFeatures = async (ds: any): Promise<number | null> => {
+        try {
+          const info = await gdal.ogrinfo(ds, ['-so', '-al', '-json']);
+          let total = 0;
+          for (const l of info.layers || []) {
+            if (typeof l.featureCount !== 'number' || l.featureCount < 0) return null;
+            total += l.featureCount;
+          }
+          return total;
+        } catch {
+          return null;
+        }
+      };
+      const inputCount = await countFeatures(dataset);
+
       const safeName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
       const config = FORMAT_CONFIG[targetFormat] || FORMAT_CONFIG['geojson'];
 
@@ -227,6 +248,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
       const outputFiles = await gdal.getOutputFiles();
 
       let blob: Blob;
+      let outputCount: number | null = null;
 
       if (config.isZip) {
         const zip = new JSZip();
@@ -250,7 +272,20 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
           throw new Error(`Conversion failed. GDAL could not produce the required components for ${config.driver}.`);
         }
         blob = await zip.generateAsync({ type: 'blob' });
-        
+        // re-open what was written and count it
+        try {
+          const written: File[] = [];
+          for (const fileInfo of outputFiles) {
+            const fileName = fileInfo.path.split('/').pop();
+            if (fileName && /\.(shp|shx|dbf|prj|cpg|tab|dat|map|id)$/i.test(fileName)) {
+              written.push(new File([await gdal.getFileBytes(fileInfo.path)], fileName));
+            }
+          }
+          const reopened = await gdal.open(written);
+          outputCount = await countFeatures(reopened.datasets[0]);
+          try { await gdal.close(reopened.datasets[0]); } catch { /* ignore */ }
+        } catch { outputCount = null; }
+
       } else {
         // GDAL's GeoRSS driver leaves a trailing dot on the output name ("file.rss."), so accept both.
         const targetFile = outputFiles.find((f: any) => f.path.endsWith(`.${config.ext}`) || f.path.endsWith(`.${config.ext}.`));
@@ -261,7 +296,30 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
         
         const fileBytes = await gdal.getFileBytes(targetFile.path);
         blob = new Blob([fileBytes], { type: config.mime });
+        try {
+          if (config.ext === 'kml') {
+            // reading KML back skips placemarks that have no geometry, so count the placemarks in the text
+            outputCount = (new TextDecoder().decode(fileBytes).match(/<Placemark[\s>]/g) || []).length;
+          } else {
+            const reopened = await gdal.open(new File([fileBytes], `check.${config.ext}`));
+            outputCount = await countFeatures(reopened.datasets[0]);
+            try { await gdal.close(reopened.datasets[0]); } catch { /* ignore */ }
+          }
+        } catch { outputCount = null; }
       }
+
+      if (inputCount !== null && outputCount !== null && outputCount !== inputCount) {
+        throw new Error(
+          `${config.driver} can only hold ${outputCount.toLocaleString()} of the ${inputCount.toLocaleString()} features in your file (it cannot store every record, for example records without geometry). ` +
+            'Nothing is left out silently, so no file was created. Choose GeoPackage, GeoJSON or CSV, which keep every record.'
+        );
+      }
+      setProgressLog((l) => [
+        ...l,
+        inputCount !== null && outputCount !== null
+          ? `Checked: ${outputCount.toLocaleString()} of ${inputCount.toLocaleString()} features are in the output.`
+          : 'The output could not be re-read to count its features, so the count was not checked.',
+      ]);
 
       try { await gdal.close(dataset); } catch (e) {}
 
@@ -344,7 +402,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
                 Your files are never uploaded to a server.
               </p>
             </div>
-            <span className="md-badge teal"><span className="md-dot" aria-hidden="true" /> 17 formats · GDAL Wasm</span>
+            <span className="md-badge teal"><span className="md-dot" aria-hidden="true" /> 17 formats · runs in your browser</span>
           </div>
 
           <div
@@ -527,7 +585,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
           <section style={sectionStyle}>
             <h2 style={h2Style}>Supported Formats</h2>
             <p style={{ fontSize: '0.95rem', lineHeight: 1.75, color: 'var(--text-main)' }}>
-              You can convert to 17 vector output formats, powered by the industry-standard GDAL library:
+              You can convert to 17 vector output formats, using the trusted open-source GDAL library:
             </p>
             <ul className="conv-fmt-list">
               <li><strong>ESRI Shapefile</strong> — The universal standard for desktop GIS.</li>
@@ -556,7 +614,7 @@ export const GISConverter: React.FC<{ pair?: ConverterPair }> = ({ pair }) => {
                 <ShieldCheck style={{ width: '1.5rem', height: '1.5rem', color: 'var(--success-color)', flexShrink: 0 }} />
                 <div>
                   <strong style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-main)' }}>100% Private and Secure</strong>
-                  <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Unlike other converters, your data is never uploaded to a server. Everything is processed locally in your browser using WebAssembly.</span>
+                  <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Unlike other converters, your data is never uploaded to a server. Everything is processed locally, inside your browser.</span>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>

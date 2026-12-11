@@ -11,7 +11,14 @@
  *             part would pass the 2 GB shapefile limit), GeoJSON, CSV (geometry as WKT).
  *   zip     : written as a stream (ZIP64 when the archive passes 4 GB).
  *
- * Exposes window.GddStream.run(ctx). Used by export.html.
+ * Every listed feature is kept: records with missing or unusable geometry are written with an empty
+ * (null) geometry and all their attributes. Each page is checked against the object IDs that were asked
+ * for; IDs a server skips are requested again, and whatever is still missing is reported, never hidden.
+ *
+ * Downloads can be cancelled and resumed: progress is checkpointed to disk (ckpt.json plus the data
+ * files) in a "resume-<key>" folder, and the same download picks up where it stopped.
+ *
+ * Exposes window.GddStream.run(ctx), checkResume(ctx), discard(ctx). Used by export.html.
  */
 (function (global) {
   'use strict';
@@ -264,11 +271,20 @@
     esriFieldTypeTimestampOffset: { kind: 'C' },
   };
 
-  function prepFields(meta) {
+  // Fields that hold no attribute value (the shape itself). Everything else is kept; unknown types are written as text.
+  function isDataField(f) { return f && f.name && f.type !== 'esriFieldTypeGeometry'; }
+  function kindOf(f, rawDates) {
+    var k = KINDS[f.type] || { kind: 'C' };
+    // Raw dates: the server sends milliseconds since 1970; keep that number as it is.
+    if (rawDates && k.kind === 'D') return { kind: 'N', int: true };
+    return k;
+  }
+
+  function prepFields(meta, rawDates) {
     var out = [];
     (meta || []).forEach(function (f) {
-      var k = KINDS[f.type];
-      if (!k) return;
+      if (!isDataField(f)) return;
+      var k = kindOf(f, rawDates);
       out.push({ name: f.name, alias: f.alias || '', kind: k.kind, int: !!k.int, maxLen: 0, maxInt: 0, maxDec: 0, trunc: 0 });
     });
     return out;
@@ -297,7 +313,10 @@
   }
   function realText(v) {
     if (Math.abs(v) >= 1e15) return String(Math.round(v));
-    var s = v.toFixed(11);
+    var s = String(v);
+    var dot = s.indexOf('.');
+    // exponent form (tiny numbers) or more than 15 decimals: write 15 decimals, the most a DBF number can carry
+    if (/e/i.test(s) || (dot >= 0 && s.length - dot - 1 > 15)) s = v.toFixed(15);
     if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
     return s === '-0' ? '0' : s;
   }
@@ -392,15 +411,16 @@
   function shapefileFormat(ctx, store) {
     var type = SHAPE_TYPES[ctx.info.geometryType];
     if (!type) throw new Error('Shapefile export does not support this geometry type (' + (ctx.info.geometryType || 'unknown') + '). Choose GeoJSON or CSV.');
-    var fields = prepFields(ctx.info.fields);
+    var fields = prepFields(ctx.info.fields, ctx.rawDates);
     if (!fields.length) throw new Error('The layer did not list any fields.');
     var N = ctx.ids.length;
     var glen = new Int32Array(N);
     var gbox = new Float64Array(4 * N);
     var count = 0;
-    var skipped = 0;
+    var nullGeom = 0;
     var geomFile = new AppendFile(store, 'geom.bin');
     var attrFile = new AppendFile(store, 'attr.bin');
+    var recFile = new AppendFile(store, 'rec.bin'); // per record: shape length (4 bytes) + bounding box (4 x 8 bytes); lets a paused download resume
     var written = 0;
 
     function encode(features) {
@@ -408,11 +428,20 @@
       var aw = new Wbuf(Math.max(65536, features.length * fields.length * 12));
       var lens = [];
       var boxes = [];
+      var nulls0 = 0;
       var box = [0, 0, 0, 0];
       for (var fi = 0; fi < features.length; fi++) {
         var feat = features[fi];
         var len = feat.geometry ? writeShape(gw, feat.geometry, type, box) : 0;
-        if (!len) { skipped++; continue; }
+        if (!len) {
+          // No usable geometry: the record is still written, as a null shape, with all its attributes.
+          gw.ensure(4);
+          new DataView(gw.b.buffer, gw.n, 4).setInt32(0, 0, true);
+          gw.n += 4;
+          len = 4;
+          box[0] = box[1] = box[2] = box[3] = NaN;
+          nulls0++;
+        }
         lens.push(len);
         boxes.push(box[0], box[1], box[2], box[3]);
         var at = feat.attributes || {};
@@ -450,12 +479,21 @@
           aw.n = pos + 1 + cellLen;
         }
       }
-      return { geom: gw.take(), attr: aw.take(), lens: lens, boxes: boxes };
+      return { geom: gw.take(), attr: aw.take(), lens: lens, boxes: boxes, nulls: nulls0 };
     }
 
     async function commit(p) {
+      if (!p.lens.length) return;
+      nullGeom += p.nulls;
+      var rec = new Uint8Array(36 * p.lens.length);
+      var rv = new DataView(rec.buffer);
+      for (var ri = 0; ri < p.lens.length; ri++) {
+        rv.setInt32(36 * ri, p.lens[ri], true);
+        for (var bi = 0; bi < 4; bi++) rv.setFloat64(36 * ri + 4 + 8 * bi, p.boxes[4 * ri + bi], true);
+      }
       await geomFile.write(p.geom);
       await attrFile.write(p.attr);
+      await recFile.write(rec);
       written += p.geom.length + p.attr.length;
       for (var i = 0; i < p.lens.length; i++) {
         glen[count] = p.lens[i];
@@ -468,7 +506,7 @@
     async function finish() {
       var ui = ctx.ui;
       var R = count;
-      if (R === 0) throw new Error('None of the downloaded features had usable geometry.');
+      if (R === 0) throw new Error('No features were downloaded.');
       var nf = fields.length;
       var names = dbfNames(fields);
       var widths = fields.map(function (f) {
@@ -502,6 +540,7 @@
           if (gbox[4 * r + 2] > b[2]) b[2] = gbox[4 * r + 2];
           if (gbox[4 * r + 3] > b[3]) b[3] = gbox[4 * r + 3];
         }
+        if (b[0] === Infinity) b = [0, 0, 0, 0]; // every record of this part has an empty geometry
         p.box = b;
       });
 
@@ -632,14 +671,34 @@
 
       var trunc = fields.filter(function (f) { return f.trunc > 0; });
       if (trunc.length) ctx.ui.log('Some text values were longer than the 254 characters a shapefile allows and were shortened: ' + trunc.map(function (f) { return f.name; }).join(', '));
-      if (skipped) ctx.ui.log(skipped.toLocaleString() + ' features without usable geometry were left out.');
+      if (nullGeom) ctx.ui.log(nullGeom.toLocaleString() + ' features have no usable geometry. They are in the shapefile with an empty shape and all their attributes.');
       await store.call('remove', { name: 'geom.bin' });
       await store.call('remove', { name: 'attr.bin' });
+      await store.call('remove', { name: 'rec.bin' });
       await store.call('close', { name: 'export.zip' });
       return { stored: 'export.zip', filename: base + '.zip', parts: parts.length, features: R, zip64: zip64 };
     }
 
-    return { encode: encode, commit: commit, finish: finish, bytes: function () { return written; }, factor: 2.4 };
+    // checkpoint support: what to remember, and how to rebuild it after a pause
+    function state() {
+      return { count: count, nullGeom: nullGeom, written: written, stats: fields.map(function (f) { return { maxLen: f.maxLen, maxInt: f.maxInt, maxDec: f.maxDec, trunc: f.trunc }; }) };
+    }
+    async function restore(st) {
+      count = st.count; nullGeom = st.nullGeom || 0; written = st.written || 0;
+      (st.stats || []).forEach(function (x, k) { if (fields[k]) { fields[k].maxLen = x.maxLen; fields[k].maxInt = x.maxInt; fields[k].maxDec = x.maxDec; fields[k].trunc = x.trunc; } });
+      geomFile.pos = ctx.fileLens['geom.bin'] || 0;
+      attrFile.pos = ctx.fileLens['attr.bin'] || 0;
+      recFile.pos = count * 36;
+      var rr = new SeqReader(store, 'rec.bin');
+      for (var i = 0; i < count; i++) {
+        if (rr.avail() < 36) await rr.fill(36);
+        var dv = new DataView(rr.buf.buffer, rr.buf.byteOffset + rr.p, 36);
+        glen[i] = dv.getInt32(0, true);
+        for (var b = 0; b < 4; b++) gbox[4 * i + b] = dv.getFloat64(4 + 8 * b, true);
+        rr.p += 36;
+      }
+    }
+    return { encode: encode, commit: commit, finish: finish, state: state, restore: restore, files: ['geom.bin', 'attr.bin', 'rec.bin'], bytes: function () { return written; }, factor: 2.4, nullCount: function () { return nullGeom; } };
   }
 
   // ------------------------------------------------------------------ GeoJSON / CSV
@@ -650,19 +709,35 @@
     return '"crs":' + JSON.stringify({ type: 'name', properties: { name: name } }) + ',\n';
   }
 
+  // Features without usable geometry stay in the output: their geometry is dropped, their attributes are not.
+  function keepAll(features, ctx) {
+    var ok = ctx.deps.hasValidGeometry;
+    var out = new Array(features.length);
+    for (var i = 0; i < features.length; i++) {
+      var f = features[i];
+      out[i] = ok(f) ? f : { attributes: f.attributes || {} };
+    }
+    return out;
+  }
+
   function geojsonFormat(ctx, store) {
     var file = new AppendFile(store, 'out.geojson');
     var T = ctx.deps.Terraformer;
     var count = 0;
     var written = 0;
+    var nulls = 0;
     var head = '{"type":"FeatureCollection","name":' + JSON.stringify(ctx.layerName) + ',\n' + (ctx.native ? crsMember(ctx.srs) : '') + '"features":[\n';
     function encode(features) {
-      ctx.deps.applyDateFormatting(features, ctx.info.fieldTypes);
-      var fc = T.arcgisToGeoJSON({ features: features, spatialReference: { wkid: 4326 } });
-      return fc.features.map(function (f) { return JSON.stringify(f); }).join(',\n');
+      if (!ctx.rawDates) ctx.deps.applyDateFormatting(features, ctx.info.fieldTypes);
+      var fc = T.arcgisToGeoJSON({ features: keepAll(features, ctx), spatialReference: { wkid: 4326 } });
+      var n0 = 0;
+      for (var i = 0; i < fc.features.length; i++) if (!fc.features[i].geometry) n0++;
+      return { text: fc.features.map(function (f) { return JSON.stringify(f); }).join(',\n'), nulls: n0 };
     }
-    async function commit(text) {
+    async function commit(p) {
+      var text = p.text;
       if (!text) return;
+      nulls += p.nulls;
       var u = enc.encode((count === 0 ? head : ',\n') + text);
       count += 1;
       written += u.length;
@@ -671,9 +746,12 @@
     async function finish() {
       await file.write(enc.encode(count === 0 ? head + '\n]}\n' : '\n]}\n'));
       await store.call('close', { name: 'out.geojson' });
+      if (nulls) ctx.ui.log(nulls.toLocaleString() + ' features have no usable geometry. They are in the file with "geometry": null and all their attributes.');
       return { stored: 'out.geojson', filename: ctx.fileBase + '.geojson', features: ctx.counted() };
     }
-    return { encode: encode, commit: commit, finish: finish, bytes: function () { return written; }, factor: 1.2 };
+    function state() { return { commits: count, written: written, nulls: nulls }; }
+    async function restore(st) { count = st.commits; written = st.written; nulls = st.nulls || 0; file.pos = ctx.fileLens['out.geojson'] || 0; }
+    return { encode: encode, commit: commit, finish: finish, state: state, restore: restore, files: ['out.geojson'], bytes: function () { return written; }, factor: 1.2, nullCount: function () { return nulls; } };
   }
 
   function wktNum(n) { return String(n); }
@@ -701,27 +779,33 @@
   function csvFormat(ctx, store) {
     var file = new AppendFile(store, 'out.csv');
     var T = ctx.deps.Terraformer;
-    var fields = (ctx.info.fields || []).filter(function (f) { return KINDS[f.type]; }).map(function (f) { return f.name; });
+    var fields = (ctx.info.fields || []).filter(isDataField).map(function (f) { return f.name; });
     var count = 0;
     var written = 0;
+    var nulls = 0;
     function encode(features) {
-      ctx.deps.applyDateFormatting(features, ctx.info.fieldTypes);
-      var fc = T.arcgisToGeoJSON({ features: features, spatialReference: { wkid: 4326 } });
-      if (!fc.features.length) return '';
+      if (!ctx.rawDates) ctx.deps.applyDateFormatting(features, ctx.info.fieldTypes);
+      var fc = T.arcgisToGeoJSON({ features: keepAll(features, ctx), spatialReference: { wkid: 4326 } });
+      if (!fc.features.length) return { text: '', nulls: 0 };
+      var n0 = 0;
       var rows = new Array(fc.features.length);
       for (var i = 0; i < fc.features.length; i++) {
         var gf = fc.features[i];
         var props = gf.properties || {};
         var cells = new Array(fields.length + 1);
-        cells[0] = '"' + toWkt(gf.geometry) + '"';
+        var wkt = toWkt(gf.geometry);
+        if (!wkt) n0++;
+        cells[0] = wkt ? '"' + wkt + '"' : '';
         for (var k = 0; k < fields.length; k++) cells[k + 1] = csvCell(props[fields[k]]);
         rows[i] = cells.join(',');
       }
-      return rows.join('\n') + '\n';
+      return { text: rows.join('\n') + '\n', nulls: n0 };
     }
     var header = '\ufeff' + ['WKT'].concat(fields.map(csvCell)).join(',') + '\n';
-    async function commit(text) {
+    async function commit(p) {
+      var text = p.text;
       if (!text) return;
+      nulls += p.nulls;
       var u = enc.encode((count === 0 ? header : '') + text);
       count += 1;
       written += u.length;
@@ -730,29 +814,51 @@
     async function finish() {
       if (count === 0) await file.write(enc.encode(header));
       await store.call('close', { name: 'out.csv' });
+      if (nulls) ctx.ui.log(nulls.toLocaleString() + ' features have no usable geometry. Their WKT cell is empty; all other columns are filled.');
       return { stored: 'out.csv', filename: ctx.fileBase + '.csv', features: ctx.counted() };
     }
-    return { encode: encode, commit: commit, finish: finish, bytes: function () { return written; }, factor: 1.2 };
+    function state() { return { commits: count, written: written, nulls: nulls }; }
+    async function restore(st) { count = st.commits; written = st.written; nulls = st.nulls || 0; file.pos = ctx.fileLens['out.csv'] || 0; }
+    return { encode: encode, commit: commit, finish: finish, state: state, restore: restore, files: ['out.csv'], bytes: function () { return written; }, factor: 1.2, nullCount: function () { return nulls; } };
   }
 
   // ------------------------------------------------------------------ paging + driver
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  async function withRetry(fn, tries) {
+  function cancelledError() { var e = new Error('Cancelled'); e.cancelled = true; return e; }
+
+  async function withRetry(ctx, fn, tries) {
     var last;
     for (var a = 0; a < tries; a++) {
+      if (ctx.cancelled) throw cancelledError();
       if (a > 0) await sleep(Math.min(20000, 1500 * Math.pow(2, a - 1)) + Math.random() * 500);
       try { return await fn(); } catch (e) { last = e; }
     }
     throw last;
   }
 
+  function oidOf(f, oid) {
+    var a = f && f.attributes;
+    if (!a) return undefined;
+    var v = a[oid];
+    if (v === undefined) {
+      var lower = oid.toLowerCase();
+      for (var k in a) { if (k.toLowerCase() === lower) { v = a[k]; break; } }
+    }
+    return v === undefined || v === null ? undefined : Number(v);
+  }
+
+  function queryBase(ctx) {
+    var base = { outFields: '*', returnGeometry: 'true' };
+    if (ctx.outSR) base.outSR = ctx.outSR; else if (!ctx.native) base.outSR = '4326';
+    return base;
+  }
+
   async function fetchRange(ctx, lo, hi) {
     var ids = ctx.ids;
     var oid = ctx.info.oidField;
     var expected = hi - lo + 1;
-    var base = { outFields: '*', returnGeometry: 'true' };
-    if (ctx.outSR) base.outSR = ctx.outSR; else if (!ctx.native) base.outSR = '4326';
+    var base = queryBase(ctx);
     var data;
     try {
       data = await ctx.deps.arcgisRequest(ctx.base + '/query', Object.assign({ where: oid + ' >= ' + ids[lo] + ' AND ' + oid + ' <= ' + ids[hi] }, base));
@@ -768,6 +874,44 @@
       return a.concat(b);
     }
     return feats;
+  }
+
+  async function fetchIdList(ctx, idList) {
+    var data = await ctx.deps.arcgisRequest(ctx.base + '/query', Object.assign({ objectIds: idList.join(',') }, queryBase(ctx)));
+    return data.features || [];
+  }
+
+  // One page, checked against the IDs that were asked for. IDs the server skipped are requested again in
+  // smaller groups. Returns what was found and what is still missing (never silently fewer).
+  async function fetchVerified(ctx, lo, hi) {
+    var oid = ctx.info.oidField;
+    var wanted = ctx.ids.slice(lo, hi + 1);
+    var want = {};
+    wanted.forEach(function (id) { want[id] = 1; });
+    var got = {};
+    var extras = 0;
+    function take(feats) {
+      for (var i = 0; i < feats.length; i++) {
+        var id = oidOf(feats[i], oid);
+        if (id !== undefined && want[id] && !got[id]) got[id] = feats[i];
+        else if (id === undefined || !want[id]) extras++;
+      }
+    }
+    take(await withRetry(ctx, function () { return fetchRange(ctx, lo, hi); }, 5));
+    var sizes = [50, 10, 1];
+    for (var si = 0; si < sizes.length; si++) {
+      var missing = wanted.filter(function (id) { return !got[id]; });
+      if (!missing.length) break;
+      for (var i = 0; i < missing.length; i += sizes[si]) {
+        var chunk = missing.slice(i, i + sizes[si]);
+        try { take(await withRetry(ctx, function () { return fetchIdList(ctx, chunk); }, 3)); }
+        catch (e) { if (e && e.cancelled) throw e; /* stays in the missing list, reported at the end */ }
+      }
+    }
+    var features = [];
+    var stillMissing = [];
+    wanted.forEach(function (id) { if (got[id]) features.push(got[id]); else stillMissing.push(id); });
+    return { features: features, missing: stillMissing, extras: extras };
   }
 
   function fmtDuration(sec) {
@@ -789,35 +933,148 @@
     }
   }
 
+  // ---- resume bookkeeping
+  function fnv(str, seed) {
+    var h = seed >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h;
+  }
+  // Identifies "this exact download": same layer, filter, format, options and the same list of object IDs.
+  function jobKey(ctx) {
+    var h1 = 2166136261, h2 = 5381;
+    for (var i = 0; i < ctx.ids.length; i++) {
+      var id = ctx.ids[i];
+      h1 = Math.imul(h1 ^ (id >>> 0), 16777619) >>> 0;
+      h1 = Math.imul(h1 ^ Math.floor(id / 4294967296), 16777619) >>> 0;
+      h2 = (Math.imul(h2, 33) + (id >>> 0)) >>> 0;
+    }
+    var meta = [ctx.base, ctx.where || '', ctx.format, ctx.native ? 'native' : 'wgs84', ctx.rawDates ? 'rawdates' : 'isodates', ctx.ids.length].join('|');
+    return fnv(meta, 2166136261).toString(16) + h1.toString(16) + h2.toString(16) + ctx.ids.length.toString(16);
+  }
+
+  function toRanges(set, n) {
+    var out = [];
+    var start = -1;
+    for (var i = 0; i <= n; i++) {
+      var on = i < n && set[i];
+      if (on && start < 0) start = i;
+      if (!on && start >= 0) { out.push([start, i - 1]); start = -1; }
+    }
+    return out;
+  }
+
+  function newStore() { return new Store(); }
+
+  async function initStore(store, jobName, peek) {
+    var r = await store.call('init', { job: jobName, peek: !!peek });
+    store.job = r.job;
+    return r;
+  }
+
+  function sortedIds(ctx) { ctx.ids.sort(function (a, b) { return a - b; }); }
+
+  function pageSizeOf(ctx) { return Math.max(100, Math.min(ctx.maxRecordCount || 1000, 1000)); }
+
+  // Is there a paused download of exactly this layer/options on this computer? Returns { done, total, savedAt } or null.
+  async function checkResume(ctx) {
+    var store;
+    try {
+      sortedIds(ctx);
+      var key = jobKey(ctx);
+      store = newStore();
+      var r = await initStore(store, 'resume-' + key, true);
+      if (!r.existed) return null;
+      // peek does not select the folder, so open it for reading
+      await store.call('init', { job: 'resume-' + key });
+      var txt = await store.call('getText', { name: 'ckpt.json' });
+      if (!txt) return null;
+      var ck = JSON.parse(txt);
+      if (!ck || ck.key !== key || ck.total !== ctx.ids.length || ck.pageSize !== pageSizeOf(ctx)) return null;
+      return { done: ck.counted, total: ck.total, savedAt: ck.savedAt };
+    } catch (e) { return null; }
+    finally { try { if (store) store.w.terminate(); } catch (e) { /* ignore */ } }
+  }
+
+  async function discard(ctx) {
+    var store;
+    try {
+      sortedIds(ctx);
+      store = newStore();
+      var r = await initStore(store, 'resume-' + jobKey(ctx), true);
+      if (r.existed) await store.call('drop', { job: 'resume-' + jobKey(ctx) });
+    } catch (e) { /* nothing to discard */ }
+    finally { try { if (store) store.w.terminate(); } catch (e) { /* ignore */ } }
+  }
+
   async function run(ctx) {
     var ui = ctx.ui;
     var store;
     var lock = null;
+    sortedIds(ctx);
+    var total = ctx.ids.length;
+    var key = jobKey(ctx);
+    var jobName = 'resume-' + key;
+    var pageSize = pageSizeOf(ctx);
+    ctx.cancelled = false;
+    ctx.cancel = function () { ctx.cancelled = true; };
+    ctx.fileLens = {};
+
     try {
-      store = new Store();
-      store.job = await store.call('init');
+      store = newStore();
+      await initStore(store, jobName, false);
     } catch (e) {
       throw new Error('This browser blocked file storage for large downloads (private windows often do this). Open the page in a normal window, or use Chrome or Edge. (' + e.message + ')');
     }
     try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
 
-    try {
-      ctx.ids.sort(function (a, b) { return a - b; });
-      var total = ctx.ids.length;
-      var counted = 0;
-      ctx.counted = function () { return counted; };
-      var fmt = ctx.format === 'shp' ? shapefileFormat(ctx, store) : ctx.format === 'geojson' ? geojsonFormat(ctx, store) : csvFormat(ctx, store);
+    var counted = 0;
+    var fetched = 0;
+    var missingAll = [];
+    var extrasAll = 0;
+    var doneSet = {};
+    ctx.counted = function () { return counted; };
+    var fmt = ctx.format === 'shp' ? shapefileFormat(ctx, store) : ctx.format === 'geojson' ? geojsonFormat(ctx, store) : csvFormat(ctx, store);
 
-      var pageSize = Math.max(100, Math.min(ctx.maxRecordCount || 1000, 1000));
-      var pages = [];
-      for (var i = 0; i < total; i += pageSize) pages.push([i, Math.min(i + pageSize, total) - 1]);
+    var pages = [];
+    for (var i = 0; i < total; i += pageSize) pages.push([i, Math.min(i + pageSize, total) - 1]);
+
+    try {
+      // ---- resume from a checkpoint, or start clean
+      var ck = null;
+      var txt = await store.call('getText', { name: 'ckpt.json' });
+      if (txt) { try { ck = JSON.parse(txt); } catch (e) { ck = null; } }
+      var usable = !!(ck && ctx.resume !== false && ck.key === key && ck.total === total && ck.pageSize === pageSize);
+      if (usable) {
+        var have = await store.call('sizes', { names: fmt.files });
+        fmt.files.forEach(function (n) { if ((have[n] || 0) < (ck.files[n] || 0)) usable = false; });
+      }
+      if (usable) {
+        ctx.fileLens = ck.files;
+        for (var fi = 0; fi < fmt.files.length; fi++) {
+          var fname = fmt.files[fi];
+          await store.call('truncate', { name: fname, size: ck.files[fname] || 0 });
+        }
+        await fmt.restore(ck.state);
+        counted = ck.counted;
+        fetched = ck.fetched;
+        missingAll = ck.missing || [];
+        extrasAll = ck.extras || 0;
+        ck.donePages.forEach(function (r) { for (var q = r[0]; q <= r[1]; q++) doneSet[q] = true; });
+        ui.log('Resuming a paused download: ' + counted.toLocaleString() + ' of ' + total.toLocaleString() + ' features were already saved.');
+      } else {
+        // nothing usable to resume (or the user chose to start over): wipe and start clean
+        await store.call('drop', { job: jobName });
+        await initStore(store, jobName, false);
+      }
 
       var next = 0;
-      var fetched = 0;
       var failed = null;
-      var checked = false;
-      var checked10 = false;
+      var checked = usable;
+      var checked10 = usable;
+      var sinceCk = 0;
+      var lastCk = Date.now();
       var t0 = Date.now();
+      var fetchedAtStart = fetched;
       var chain = Promise.resolve();
       function serial(fn) {
         var p = chain.then(fn);
@@ -825,43 +1082,97 @@
         return p;
       }
 
+      async function checkpoint(force) {
+        if (!force && ++sinceCk < 6 && Date.now() - lastCk < 15000) return;
+        sinceCk = 0; lastCk = Date.now();
+        await store.call('flush');
+        var names = fmt.files;
+        var sizes = await store.call('sizes', { names: names });
+        await store.call('putText', {
+          name: 'ckpt.json',
+          text: JSON.stringify({ v: 1, key: key, total: total, pageSize: pageSize, format: ctx.format, donePages: toRanges(doneSet, pages.length), counted: counted, fetched: fetched, missing: missingAll, extras: extrasAll, state: fmt.state(), files: sizes, savedAt: Date.now() }),
+        });
+      }
+
+      async function commitFeatures(feats) {
+        var payload = fmt.encode(feats);
+        await fmt.commit(payload);
+        counted += feats.length;
+        if (!checked && fmt.bytes() > 0) {
+          checked = true;
+          await checkQuota(fmt.bytes() / Math.max(1, counted) * total * fmt.factor, ui);
+        }
+        if (!checked10 && counted >= total * 0.1) {
+          checked10 = true; // second, better estimate once 10% of the data has been seen
+          await checkQuota(fmt.bytes() / Math.max(1, counted) * total * fmt.factor, ui);
+        }
+      }
+
+      function report() {
+        var sec = (Date.now() - t0) / 1000;
+        var rate = (fetched - fetchedAtStart) / Math.max(sec, 0.001);
+        ui.progress(fetched / total * 0.85, 'Downloading ' + fetched.toLocaleString() + ' of ' + total.toLocaleString() + ' features' + (fetched < total && sec > 5 && rate > 0 ? ' (about ' + fmtDuration((total - fetched) / rate) + ' left)' : ''));
+      }
+
       async function worker() {
-        while (!failed) {
+        while (!failed && !ctx.cancelled) {
           var idx = next++;
           if (idx >= pages.length) return;
+          if (doneSet[idx]) continue;
           try {
             var range = pages[idx];
-            var feats = await withRetry(function () { return fetchRange(ctx, range[0], range[1]); }, 5);
-            feats = feats.filter(ctx.deps.hasValidGeometry);
-            var payload = fmt.encode(feats);
+            var res = await fetchVerified(ctx, range[0], range[1]);
             await serial(async function () {
-              await fmt.commit(payload);
-              counted += feats.length;
+              await commitFeatures(res.features);
               fetched += range[1] - range[0] + 1;
-              if (!checked && fmt.bytes() > 0) {
-                checked = true;
-                var perFeature = fmt.bytes() / Math.max(1, counted);
-                await checkQuota(perFeature * total * fmt.factor, ui);
-              }
-              if (!checked10 && counted >= total * 0.1) {
-                checked10 = true; // second, better estimate once 10% of the data has been seen
-                await checkQuota(fmt.bytes() / Math.max(1, counted) * total * fmt.factor, ui);
-              }
+              doneSet[idx] = true;
+              if (res.missing.length) missingAll = missingAll.concat(res.missing);
+              extrasAll += res.extras;
+              await checkpoint(false);
             });
-            var sec = (Date.now() - t0) / 1000;
-            var rate = fetched / Math.max(sec, 0.001);
-            ui.progress(fetched / total * 0.85, 'Downloading ' + fetched.toLocaleString() + ' of ' + total.toLocaleString() + ' features' + (fetched < total && sec > 5 ? ' (about ' + fmtDuration((total - fetched) / rate) + ' left)' : ''));
+            report();
           } catch (e) {
+            if (e && e.cancelled) return;
             failed = failed || e;
-            throw e;
+            return;
           }
         }
       }
       var workers = [];
       for (var w = 0; w < Math.min(CONCURRENCY, pages.length); w++) workers.push(worker());
       await Promise.all(workers);
-      if (failed) throw failed;
+
+      if (failed || ctx.cancelled) {
+        await serial(function () { return checkpoint(true); });
+        await store.call('release');
+        if (failed) { failed.resumable = true; throw failed; }
+        return { cancelled: true, saved: counted, total: total };
+      }
+
+      // ---- last chance for IDs the server skipped: ask again after a pause, in small groups
+      for (var sweep = 0; sweep < 2 && missingAll.length; sweep++) {
+        ui.status('Asking the server again for ' + missingAll.length.toLocaleString() + ' feature(s) it skipped...');
+        await sleep(2500 * (sweep + 1));
+        var still = [];
+        for (var mi = 0; mi < missingAll.length; mi += 10) {
+          var group = missingAll.slice(mi, mi + 10);
+          try {
+            var feats = await withRetry(ctx, function () { return fetchIdList(ctx, group); }, 4);
+            var seen = {};
+            var keep = [];
+            feats.forEach(function (f) { var id = oidOf(f, ctx.info.oidField); if (id !== undefined && group.indexOf(id) >= 0 && !seen[id]) { seen[id] = 1; keep.push(f); } });
+            if (keep.length) await serial(function () { return commitFeatures(keep); });
+            group.forEach(function (id) { if (!seen[id]) still.push(id); });
+          } catch (e) {
+            if (e && e.cancelled) { await serial(function () { return checkpoint(true); }); await store.call('release'); return { cancelled: true, saved: counted, total: total }; }
+            group.forEach(function (id) { still.push(id); });
+          }
+        }
+        missingAll = still;
+      }
+
       ui.log(counted.toLocaleString() + ' features downloaded in ' + fmtDuration((Date.now() - t0) / 1000) + '.');
+      if (extrasAll) ui.log(extrasAll.toLocaleString() + ' extra record(s) appeared on the server while downloading (added after the ID list was read). They are not in this file.');
 
       ui.progress(0.86, 'Finishing the file...');
       var result = await fmt.finish();
@@ -872,9 +1183,12 @@
       var job = await dir.getDirectoryHandle(store.job);
       var fh = await job.getFileHandle(result.stored);
       var file = await fh.getFile();
-      return Object.assign({ file: file }, result);
+      // finished: the checkpoint is no longer needed, mark the folder so it is cleaned up soon
+      await store.call('remove', { name: 'ckpt.json' });
+      await store.call('putText', { name: 'done.json', text: '1' });
+      return Object.assign({ file: file, listed: total, missing: missingAll.slice().sort(function (a, b) { return a - b; }), complete: missingAll.length === 0 && result.features === total, nullGeometry: fmt.nullCount() }, result);
     } catch (err) {
-      try { await store.call('drop', { job: store.job }); } catch (e) { /* ignore */ }
+      if (!err || !err.resumable) { /* unexpected failure while finishing: keep what was saved so it can be resumed */ }
       throw err;
     } finally {
       try { if (lock) await lock.release(); } catch (e) { /* ignore */ }
@@ -1011,7 +1325,8 @@
     var store;
     try {
       store = new Store();
-      store.job = await store.call('init');
+      var initRes = await store.call('init');
+      store.job = initRes.job;
     } catch (e) {
       throw new Error('This browser blocked file storage for large conversions (private windows often do this). Open the page in a normal window, or use Chrome or Edge. (' + e.message + ')');
     }
@@ -1019,50 +1334,52 @@
     try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
 
     try {
-      // Pass 1: count features (no JSON parsing, fast)
+      // Pass 1: read every feature once to learn the full field list, the geometry type and the feature count.
+      // Nothing is skipped: a feature that cannot be read stops the conversion instead of being left out.
       var t0 = Date.now();
       var total = 0;
-      ui.status('Scanning the file to count features...');
-      for await (var cnt of scan(false, function (b) { ui.progress(b / file.size * 0.1, 'Scanning the file: ' + Math.round(b / file.size * 100) + '%'); })) total += cnt.length;
-      if (total === 0) throw new Error('No features were found in this file.');
-      ui.log(total.toLocaleString() + ' features found.');
-
-      // Sample the first features: field names/types and the geometry type
-      ui.status('Reading the field list...');
-      var sample = [];
-      for await (var batch of scan(true)) {
-        for (var bi = 0; bi < batch.length && sample.length < 20000; bi++) {
-          try { sample.push(JSON.parse(batch[bi])); } catch (e) { /* skip */ }
-        }
-        if (sample.length >= 20000) break;
-      }
+      var nullGeomIn = 0;
       var fam = {}, ftypes = {}, order = [];
-      sample.forEach(function (f) {
-        var g = f && f.geometry;
-        if (g && GEOM_FAMILY[g.type]) fam[GEOM_FAMILY[g.type]] = (fam[GEOM_FAMILY[g.type]] || 0) + 1;
-        var pr = f && f.properties;
-        if (pr) Object.keys(pr).forEach(function (k) {
-          var v = pr[k];
-          if (!(k in ftypes)) { ftypes[k] = null; order.push(k); }
-          if (v === null || v === undefined) return;
-          var t = typeof v === 'number' ? 'esriFieldTypeDouble' : 'esriFieldTypeString';
-          if (ftypes[k] === null) ftypes[k] = t; else if (ftypes[k] !== t) ftypes[k] = 'esriFieldTypeString';
-        });
-      });
-      var geomType = Object.keys(fam).sort(function (a, b) { return fam[b] - fam[a]; })[0];
-      if (!geomType) throw new Error('No usable geometry was found in the first features of this file.');
-      if (Object.keys(fam).length > 1) ui.log('This file mixes geometry types. Only ' + geomType.replace('esriGeometry', '').toLowerCase() + ' features are kept.');
+      ui.status('Reading the file to find every field and feature...');
+      for await (var batch of scan(true, function (b) { ui.progress(b / file.size * 0.3, 'Reading the file: ' + Math.round(b / file.size * 100) + '%'); })) {
+        for (var bi = 0; bi < batch.length; bi++) {
+          var f0;
+          try { f0 = JSON.parse(batch[bi]); }
+          catch (e) { throw new Error('Feature number ' + (total + 1).toLocaleString() + ' in this file could not be read (it is not valid JSON). Nothing was skipped: fix or remove that feature and try again.'); }
+          total++;
+          var g0 = f0 && f0.geometry;
+          if (!g0) nullGeomIn++;
+          else if (GEOM_FAMILY[g0.type]) fam[GEOM_FAMILY[g0.type]] = (fam[GEOM_FAMILY[g0.type]] || 0) + 1;
+          else nullGeomIn++;
+          var pr = f0 && f0.properties;
+          if (pr) Object.keys(pr).forEach(function (k) {
+            var v = pr[k];
+            if (!(k in ftypes)) { ftypes[k] = null; order.push(k); }
+            if (v === null || v === undefined) return;
+            var t = typeof v === 'number' ? 'esriFieldTypeDouble' : 'esriFieldTypeString';
+            if (ftypes[k] === null) ftypes[k] = t; else if (ftypes[k] !== t) ftypes[k] = 'esriFieldTypeString';
+          });
+        }
+      }
+      if (total === 0) throw new Error('No features were found in this file.');
+      ui.log(total.toLocaleString() + ' features found' + (nullGeomIn ? ', ' + nullGeomIn.toLocaleString() + ' of them without usable geometry (they are kept, with an empty geometry).' : '.'));
+
+      var families = Object.keys(fam).sort(function (a, b) { return fam[b] - fam[a]; });
+      var geomType = families[0];
+      if (families.length > 1 && format === 'shp') {
+        throw new Error('This file mixes geometry types (' + families.map(function (x) { return x.replace('esriGeometry', '').toLowerCase(); }).join(', ') + '). A Shapefile holds one type, and nothing is dropped, so the conversion was stopped. Choose CSV (WKT holds every geometry type) or split the file by geometry type.');
+      }
+      if (!geomType) { geomType = 'esriGeometryPoint'; ui.log('None of the features has a geometry. The output has attributes only.'); }
       var fieldList = order.map(function (k) { return { name: k, type: ftypes[k] || 'esriFieldTypeString' }; });
       var fieldSet = {};
       order.forEach(function (k) { fieldSet[k] = 1; });
-      sample = null;
 
       var ctx = {
         info: { geometryType: geomType, fields: fieldList, fieldTypes: {} },
         ids: { length: total },
         deps: { Terraformer: T, applyDateFormatting: function (f) { return f; }, hasValidGeometry: function () { return true; } },
         ui: ui, fileBase: opts.fileBase || 'converted', layerName: opts.fileBase || 'converted',
-        srs: 'EPSG:4326', native: false, prjText: WGS84_PRJ,
+        srs: 'EPSG:4326', native: false, prjText: WGS84_PRJ, rawDates: true,
         partBytes: opts.partBytes, forceZip64: opts.forceZip64,
       };
       var counted = 0;
@@ -1070,19 +1387,21 @@
       var fmt = format === 'shp' ? shapefileFormat(ctx, store) : csvFormat(ctx, store);
 
       // Pass 2: convert in batches
-      var done = 0, skippedGeom = 0, unknownKeys = false, checked = false;
+      var done = 0, unusableGeom = 0, checked = false;
       var t1 = Date.now();
+      var nonScalar = false;
       for await (var texts of scan(true, null)) {
         var feats = [];
         for (var ti = 0; ti < texts.length; ti++) {
-          var f;
-          try { f = JSON.parse(texts[ti]); } catch (e) { skippedGeom++; continue; }
+          var f = JSON.parse(texts[ti]);
           var g = f && f.geometry;
-          if (!g || GEOM_FAMILY[g.type] !== geomType) { skippedGeom++; continue; }
           var eg;
-          try { eg = T.geojsonToArcGIS(g); } catch (e) { skippedGeom++; continue; }
-          if (!unknownKeys && f.properties) {
-            for (var pk in f.properties) { if (!fieldSet[pk]) { unknownKeys = true; break; } }
+          if (g) {
+            try { eg = T.geojsonToArcGIS(g); } catch (e) { eg = undefined; }
+            if (!eg) unusableGeom++;
+          }
+          if (!nonScalar && f.properties) {
+            for (var pk in f.properties) { var pv = f.properties[pk]; if (pv !== null && typeof pv === 'object') { nonScalar = true; break; } }
           }
           feats.push({ geometry: eg, attributes: flattenProps(f.properties, fieldSet) });
         }
@@ -1098,19 +1417,22 @@
         }
         var sec = (Date.now() - t1) / 1000;
         var rate = done / Math.max(sec, 0.001);
-        ui.progress(0.1 + done / total * 0.75, 'Converting ' + done.toLocaleString() + ' of ' + total.toLocaleString() + ' features' + (done < total && sec > 5 ? ' (about ' + fmtDuration((total - done) / rate) + ' left)' : ''));
+        ui.progress(0.3 + done / total * 0.55, 'Converting ' + done.toLocaleString() + ' of ' + total.toLocaleString() + ' features' + (done < total && sec > 5 ? ' (about ' + fmtDuration((total - done) / rate) + ' left)' : ''));
       }
-      if (skippedGeom) ui.log(skippedGeom.toLocaleString() + ' features were left out (no geometry, a different geometry type, or unreadable).');
-      if (unknownKeys) ui.log('Some features had extra properties that were not in the first 20,000 features. Those columns were not included.');
+      if (unusableGeom) ui.log(unusableGeom.toLocaleString() + ' features had a geometry that could not be converted. They are kept with an empty geometry and all their attributes.');
+      if (nonScalar) ui.log('Some properties were lists or objects. They are written as JSON text, because the output format only holds single values.');
       ui.progress(0.86, 'Finishing the file...');
       var result = await fmt.finish();
+      if (result.features !== total) {
+        throw new Error('The converted file has ' + Number(result.features).toLocaleString() + ' features but the source has ' + total.toLocaleString() + '. The result was not saved, so nothing is silently lost.');
+      }
       var root = await navigator.storage.getDirectory();
       var dir = await root.getDirectoryHandle('gdd-export');
       var job = await dir.getDirectoryHandle(store.job);
       var fh = await job.getFileHandle(result.stored);
       var outFile = await fh.getFile();
       ui.log('Done in ' + fmtDuration((Date.now() - t0) / 1000) + '.');
-      return Object.assign({ file: outFile }, result);
+      return Object.assign({ file: outFile, listed: total, nullGeometry: nullGeomIn + unusableGeom }, result);
     } catch (err) {
       try { await store.call('drop', { job: store.job }); } catch (e) { /* ignore */ }
       throw err;
@@ -1120,5 +1442,5 @@
     }
   }
 
-  global.GddStream = { run: run, convertGeoJSONFile: convertGeoJSONFile, _toWkt: toWkt };
+  global.GddStream = { run: run, checkResume: checkResume, discard: discard, convertGeoJSONFile: convertGeoJSONFile, _toWkt: toWkt };
 })(window);

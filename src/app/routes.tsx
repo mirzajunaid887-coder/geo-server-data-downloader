@@ -23,7 +23,6 @@ const Terms = lazy(() => import('../pages/Terms').then((m) => ({ default: m.Term
 const Contact = lazy(() => import('../pages/Contact').then((m) => ({ default: m.Contact })));
 const Blog = lazy(() => import('../pages/Blog').then((m) => ({ default: m.Blog })));
 const BlogPost = lazy(() => import('../pages/BlogPost').then((m) => ({ default: m.BlogPost })));
-const ExportProgress = lazy(() => import('../pages/ExportProgress').then((m) => ({ default: m.ExportProgress })));
 const GISConverter = lazy(() => import('../pages/GISConverter').then((m) => ({ default: m.GISConverter })));
 const GeoPdfToGeoTiff = lazy(() => import('../pages/GeoPdfToGeoTiff').then((m) => ({ default: m.GeoPdfToGeoTiff })));
 const ParcelCityPage = lazy(() => import('../pages/ParcelCityPage').then((m) => ({ default: m.ParcelCityPage })));
@@ -61,7 +60,6 @@ export const AppRoutes: React.FC = () => {
         <Route path="/terms" element={<Terms />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog/:slug" element={<BlogPost />} />
-        <Route path="/export-progress" element={<ExportProgress />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>

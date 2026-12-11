@@ -64,7 +64,7 @@ export const About: React.FC = () => {
             <li>Download spatial data from ArcGIS REST services and explore publicly available layers on ArcGIS Online.</li>
             <li>Convert common GIS formats, including Shapefile, GeoJSON, KML, GeoPackage, CSV, and GPX.</li>
             <li>Preview layers on an interactive map and inspect their attribute tables before exporting.</li>
-            <li>Make everyday GIS data tasks available for free, without artificial feature limits or paywalls.</li>
+            <li>Make everyday GIS data tasks available for free, without paywalls. Shapefile, GeoJSON and CSV downloads have no feature limit, and every download is checked against the server total.</li>
           </ul>
           <p>
             That's exactly what {siteName} delivers. It's the comprehensive tool I wished
@@ -197,6 +197,16 @@ This approach helps keep your files under your control while making the tool acc
             <strong>TypeScript</strong>, and the{' '}
             <strong>ArcGIS Maps SDK for JavaScript</strong>. For data processing and format conversion, it uses  <strong>gdal3.js</strong> (a WebAssembly 
             port of the industry-standard GDAL library). The application is hosted as a static website, allowing users to access its tools without installing a desktop application.
+          </p>
+        </section>
+
+        <section style={sectionStyle}>
+          <h2 style={h2Style}>Pro Data Fetcher (paid service)</h2>
+          <p>
+            The downloader on this site is free and always will be for public ArcGIS and WFS layers.
+            Pro Data Fetcher is a separate, paid service for larger or custom data-collection jobs.
+            It runs on its own site with its own login, and access is set up for each client.
+            You do not need it to use anything else here. To ask about access, send a message below.
           </p>
         </section>
 

@@ -37,7 +37,7 @@ const HOW_TO = (what: string): ContentBlock[] => [
     'Pick your state in the live search above, or search [Discover](/discover) for the county or city name.',
     'Press "Add to map" on a result. The layer loads on the Downloader map so you can check that it covers the right area.',
     'Open "Inspect" first if you are unsure. It shows the field names, geometry type and feature count, and whether the service allows queries.',
-    'Export one layer as GeoJSON, or use Bulk Export for Shapefile, GeoPackage, KML, CSV and more. Large layers are fetched in batches, so the 1,000 to 2,000 feature limit of a web viewer does not apply.',
+    'Export one layer as GeoJSON, or use Bulk Export for Shapefile, GeoPackage, KML, CSV and more. Large layers are fetched in batches, so the 1,000 to 2,000 feature limit of a web viewer does not apply. Shapefile, GeoJSON and CSV have no feature limit; GeoPackage and KML stop at 100,000.',
   ]),
 ];
 

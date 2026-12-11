@@ -2,8 +2,6 @@ import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { fetchArcGISMetadata } from '../services/arcgis/service';
-import { fetchObjectIds } from '../services/arcgis/objectIds';
-import { fetchFeaturesBatch } from '../services/arcgis/query';
 import {
   isWfsUrl,
   isWmsUrl,
@@ -11,12 +9,11 @@ import {
   featureTypeMatches,
   normalizeWfsBaseUrl,
   fetchWfsCapabilities,
-  fetchWfsFeatureCollection,
   type WfsFeatureType,
 } from '../services/wfs/wfs';
 import { WfsFeatureTypeModal } from '../components/WfsFeatureTypeModal';
 import { SublayerSelectionModal } from '../components/SublayerSelectionModal';
-import { ExportModal } from '../components/ExportModal';
+import { ExportModal, openExportWindow } from '../components/ExportModal';
 import { FeatureTablePanel } from '../components/FeatureTablePanel';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import {
@@ -29,7 +26,6 @@ import {
   Loader2,
   Plus,
 } from 'lucide-react';
-import JSZip from 'jszip';
 import { SEO, buildSoftwareApplicationSchema } from '../components/SEO';
 import { AdSlot } from '../components/ads/AdSlot';
 import { ADSENSE_SLOT_ID } from '../config/ads';
@@ -60,7 +56,6 @@ export const Downloader: React.FC = () => {
 
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [layers, setLayers] = useState<LoadedLayer[]>([]);
   const [progress, setProgress] = useState<string>('');
@@ -386,185 +381,26 @@ export const Downloader: React.FC = () => {
     setSelectedFeature(null);
   };
 
-  const handleDownloadExport = async (layer: LoadedLayer) => {
-    setExporting(true);
+  // One layer: open the export window. It shows the count, the limits of the chosen format and the options
+  // (original coordinates, raw dates), then downloads with every feature checked against the server's total.
+  // Large layers are streamed to disk and can be paused and resumed there.
+  const handleDownloadExport = (layer: LoadedLayer) => {
     setError(null);
-    try {
-      let fullGeoJson: any;
-
-      if (layer.serviceType === 'wfs') {
-        setProgress(`Downloading ${layer.name} from WFS...`);
-        fullGeoJson = await fetchWfsFeatureCollection(
-          layer.url,
-          layer.wfsTypeName ?? '',
-          layer.wfsVersion ?? '2.0.0',
-          (done, total) => {
-            setProgress(
-              `Downloading ${layer.name}: ${done.toLocaleString()}${
-                total ? ` / ${total.toLocaleString()}` : ''
-              } features...`
-            );
-          }
-        );
-      } else {
-        setProgress(`Fetching all object IDs for ${layer.name}...`);
-        const ids = await fetchObjectIds(layer.url);
-
-        setProgress(`Downloading all ${ids.length} features in batches...`);
-        const features = await fetchFeaturesBatch(layer.url, ids, (done, total) => {
-          setProgress(`Downloading ${layer.name}: batch ${done} / ${total}...`);
-        });
-        fullGeoJson = { type: 'FeatureCollection', features };
-      }
-
-      const blob = new Blob([JSON.stringify(fullGeoJson)], {
-        type: 'application/json',
-      });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = `${layer.name.replace(/\s+/g, '_')}.geojson`;
-      
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      
-      setProgress('Export completed successfully!');
-    } catch (err: any) {
-      setError(err.message || 'Failed to export full dataset.');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const convertToCSV = (features: any[]) => {
-    if (!features || features.length === 0) return '';
-    const sampleAttrs =
-      features[0].attributes || features[0].properties || features[0];
-    const headers = Object.keys(sampleAttrs);
-    const rows = features.map((f) => {
-      const attrs = f.attributes || f.properties || f;
-      return headers
-        .map((h) => {
-          const val = attrs[h];
-          if (val === null || val === undefined) return '';
-          return `"${String(val).replace(/"/g, '""')}"`;
-        })
-        .join(',');
-    });
-    return [headers.join(','), ...rows].join('\n');
-  };
-
-  const convertToKML = (layerName: string, features: any[]) => {
-    let placemarks = '';
-    for (const f of features) {
-      const attrs = f.attributes || f.properties || {};
-      const geom = f.geometry;
-      let coordsStr = '';
-      if (geom && geom.rings && geom.rings[0]) {
-        coordsStr = geom.rings[0]
-          .map((c: any) => `${c[0]},${c[1]},0`)
-          .join(' ');
-      } else if (geom && geom.paths && geom.paths[0]) {
-        coordsStr = geom.paths[0]
-          .map((c: any) => `${c[0]},${c[1]},0`)
-          .join(' ');
-      } else if (geom && geom.x !== undefined && geom.y !== undefined) {
-        coordsStr = `${geom.x},${geom.y},0`;
-      }
-
-      const desc = Object.entries(attrs)
-        .map(([k, v]) => `&lt;b&gt;${k}:&lt;/b&gt; ${v}`)
-        .join('&lt;br/&gt;');
-      placemarks += `
-        <Placemark>
-          <name>${layerName}</name>
-          <description><![CDATA[${desc}]]></description>
-          <Point><coordinates>${coordsStr}</coordinates></Point>
-        </Placemark>`;
-    }
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2">
-  <Document>
-    <name>${layerName}</name>
-    ${placemarks}
-  </Document>
-</kml>`;
-  };
-
-  const handleBulkExport = async (
-    selectedLayerIds: string[],
-    format: string
-  ) => {
-    setExporting(true);
-    setError(null);
-    try {
-      const targetLayers = layers.filter((l) =>
-        selectedLayerIds.includes(l.id)
-      );
-      const zip = new JSZip();
-
-      for (let i = 0; i < targetLayers.length; i++) {
-        const layer = targetLayers[i];
-        setProgress(
-          `Processing layer ${i + 1} of ${targetLayers.length}: ${layer.name}...`
-        );
-
-        let features: any[];
-        let crs: unknown;
-        if (layer.serviceType === 'wfs') {
-          const wfsFc = await fetchWfsFeatureCollection(
-            layer.url,
-            layer.wfsTypeName ?? '',
-            layer.wfsVersion ?? '2.0.0',
-            (done, total) => {
-              setProgress(
-                `Layer ${i + 1} of ${targetLayers.length}: ${layer.name} - ${done.toLocaleString()}${
-                  total ? ` / ${total.toLocaleString()}` : ''
-                } features...`
-              );
-            }
-          );
-          features = wfsFc.features;
-          crs = wfsFc.crs;
-        } else {
-          const ids = await fetchObjectIds(layer.url);
-          features = await fetchFeaturesBatch(layer.url, ids, (done, total) => {
-            setProgress(`Layer ${i + 1} of ${targetLayers.length}: ${layer.name} - batch ${done} / ${total}...`);
-          });
-        }
-        const safeName = layer.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-        if (format === 'csv') {
-          const csvData = convertToCSV(features);
-          zip.file(`${safeName}.csv`, csvData);
-        } else if (format === 'kml') {
-          const kmlData = convertToKML(layer.name, features);
-          zip.file(`${safeName}.kml`, kmlData);
-        } else {
-          const fc: any = {
-            type: 'FeatureCollection',
-            ...(crs ? { crs } : {}),
-            features,
-          };
-          zip.file(`${safeName}.geojson`, JSON.stringify(fc));
-        }
-      }
-
-      setProgress('Compressing files into archive...');
-      const content = await zip.generateAsync({ type: 'blob' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(content);
-      link.download = `gis_bulk_export_${format}.zip`;
-      
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setProgress('Bulk export complete!');
-    } catch (err: any) {
-      setError(err.message || 'Failed during bulk export conversion.');
-    } finally {
-      setExporting(false);
+    const popup = openExportWindow(
+      [
+        {
+          name: layer.name,
+          url: layer.url,
+          type: layer.serviceType === 'wfs' ? 'wfs' : 'arcgis',
+          typeName: layer.wfsTypeName,
+          version: layer.wfsVersion,
+        },
+      ],
+      'geojson',
+      { preflight: layer.serviceType !== 'wfs' }
+    );
+    if (!popup) {
+      setError('Your browser blocked the download window. Allow pop-ups for this site and click Export again.');
     }
   };
 
@@ -572,10 +408,10 @@ export const Downloader: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <SEO
         title="Download ArcGIS FeatureServer & WFS Layers Free"
-        description="Paste an ArcGIS FeatureServer, MapServer or WFS URL, preview the layer, and export every feature as Shapefile, GeoJSON, KML, GeoPackage or CSV. Free, no signup."
+        description="Paste an ArcGIS FeatureServer, MapServer or WFS URL, preview the layer, and export Shapefile, GeoJSON or CSV of any size, or GeoPackage and KML up to 100,000 features. Every download is checked against the server's total. Free, no signup."
         keywords="ArcGIS downloader, FeatureServer export, GIS layer exporter, download GIS data"
         path="/download"
-        structuredData={buildSoftwareApplicationSchema({ name: 'ArcGIS REST & WFS Data Downloader', path: '/download', description: 'Load an ArcGIS FeatureServer, MapServer or WFS layer, preview it and export every feature as Shapefile, GeoJSON, KML, GeoPackage or CSV.' })}
+        structuredData={buildSoftwareApplicationSchema({ name: 'ArcGIS REST & WFS Data Downloader', path: '/download', description: 'Load an ArcGIS FeatureServer, MapServer or WFS layer, preview it and export it as Shapefile, GeoJSON or CSV of any size, or as GeoPackage or KML up to 100,000 features. Each download is checked against the server total.' })}
       />
 
 <h1 className="dl-title">ArcGIS REST &amp; WFS Data Downloader</h1>
@@ -962,7 +798,6 @@ export const Downloader: React.FC = () => {
                         <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexShrink: 0 }}>
                           <button
                             onClick={() => handleDownloadExport(layer)}
-                            disabled={exporting}
                             style={{
                               backgroundColor: 'var(--success-color)',
                               color: '#fff',
@@ -1145,16 +980,25 @@ export const Downloader: React.FC = () => {
         </h2>
         <p style={{ fontSize: '0.95rem', marginTop: 0 }}>
           Paste an ArcGIS REST FeatureServer or MapServer layer URL. The tool first
-          asks the server for every object ID in the layer, then pages through those
-          IDs in batches of 200 and appends each batch to the output file. That is
+          asks the server for the full list of features in the layer, then downloads
+          them in small batches and adds each batch to the output file. That is
           why it is not limited by the server&apos;s <code>maxRecordCount</code> — the cap
           that silently truncates ordinary REST queries around 1,000 to 2,000
           features.
         </p>
         <p style={{ fontSize: '0.95rem' }}>
           Conversion to Shapefile, GeoPackage, KML, GeoJSON, CSV, or GPX happens in
-          your browser through GDAL compiled to WebAssembly. No file is uploaded to
-          a server, and nothing is stored between sessions.
+          your browser. No file is uploaded to
+          a server.
+        </p>
+        <p style={{ fontSize: '0.95rem' }}>
+          Shapefile, GeoJSON and CSV are written straight to your disk, so there is
+          no feature limit. GeoPackage and KML are built in memory and stop at
+          100,000 features. Every download is compared with the server&apos;s own
+          total: if the counts differ, no success is reported and the missing IDs are
+          listed. Records without geometry are kept, with an empty geometry. Large
+          downloads can be cancelled and resumed; their progress is kept in this
+          browser for 7 days.
         </p>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '0.75rem', marginTop: '2rem' }}>
           Supported inputs
@@ -1253,7 +1097,6 @@ export const Downloader: React.FC = () => {
         <ExportModal
           layers={layers}
           onClose={() => setShowExportModal(false)}
-          onExport={handleBulkExport}
         />
       )}
     </div>

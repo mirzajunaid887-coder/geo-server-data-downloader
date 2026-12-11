@@ -20,13 +20,23 @@ interface ExportModalProps {
 }
 
 const FORMAT_OPTIONS: { value: string; label: string }[] = [
-  { value: 'gpkg', label: 'GeoPackage (.gpkg) - Multi-layer container' },
-  { value: 'shp', label: 'ESRI Shapefile (.zip) - Separate dataset archive' },
-  { value: 'geojson', label: 'GeoJSON (.geojson)' },
-  { value: 'csv', label: 'CSV Spreadsheet (.csv)' },
-  { value: 'kml', label: 'Google Earth KML (.kml)' },
-  { value: 'gpx', label: 'GPS Exchange Format (.gpx)' },
+  { value: 'gpkg', label: 'GeoPackage (.gpkg) - up to 100,000 features' },
+  { value: 'shp', label: 'ESRI Shapefile (.zip) - no size limit' },
+  { value: 'geojson', label: 'GeoJSON (.geojson) - no size limit' },
+  { value: 'csv', label: 'CSV Spreadsheet (.csv) - no size limit' },
+  { value: 'kml', label: 'Google Earth KML (.kml) - up to 100,000 features' },
+  { value: 'gpx', label: 'GPS Exchange Format (.gpx) - points and tracks only' },
 ];
+
+/** What each format limits or changes, shown before the download starts. */
+const FORMAT_NOTES: Record<string, string> = {
+  gpkg: 'GeoPackage is built in memory and holds up to 100,000 features in total. For bigger layers choose Shapefile, GeoJSON or CSV.',
+  shp: 'Shapefile: field names are cut to 10 characters, text values to 254 characters, one geometry type per file. Records without geometry are kept with an empty shape.',
+  geojson: 'GeoJSON has no size limit here. Records without geometry are kept with "geometry": null.',
+  csv: 'CSV has no size limit, but no coordinate system and no field types. Geometry is written as WKT text.',
+  kml: 'KML is built in memory and holds up to 100,000 features in total. It is always WGS84 and values become text.',
+  gpx: 'GPX is always WGS84, holds points and tracks only, and cannot store records that have no geometry.',
+};
 
 export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => {
   const isMobile = useIsMobile();
@@ -34,6 +44,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
     layers.map((l) => l.id)
   );
   const [format, setFormat] = useState<string>('gpkg');
+  const [crs, setCrs] = useState<'wgs84' | 'native'>('wgs84');
+  const [dates, setDates] = useState<'iso' | 'raw'>('iso');
   const [error, setError] = useState<string | null>(null);
   const [launching, setLaunching] = useState<boolean>(false);
 
@@ -80,7 +92,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
         typeName: l.wfsTypeName,
         version: l.wfsVersion,
       })),
-      format
+      format,
+      {
+        crs,
+        dates,
+        // one ArcGIS layer: the export window first shows the count, the limits and the options
+        preflight: targetLayers.length === 1 && targetLayers[0].serviceType !== 'wfs',
+      }
     );
 
     if (!popup) {
@@ -213,6 +231,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
                 </option>
               ))}
             </select>
+          </div>
+
+          <p style={{ margin: 0, fontSize: '0.72rem', lineHeight: 1.5, color: 'var(--text-muted)' }}>
+            {FORMAT_NOTES[format]}
+          </p>
+
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <label style={{ flex: '1 1 12rem', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              Coordinates
+              <select
+                value={crs}
+                onChange={(e) => setCrs(e.target.value as 'wgs84' | 'native')}
+                style={{ width: '100%', marginTop: '0.4rem', padding: '0.5rem', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: '0.375rem', color: 'var(--text-main)', fontSize: '0.85rem' }}
+              >
+                <option value="wgs84">WGS84 longitude / latitude</option>
+                <option value="native">Original coordinate system</option>
+              </select>
+            </label>
+            <label style={{ flex: '1 1 12rem', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              Dates
+              <select
+                value={dates}
+                onChange={(e) => setDates(e.target.value as 'iso' | 'raw')}
+                style={{ width: '100%', marginTop: '0.4rem', padding: '0.5rem', backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: '0.375rem', color: 'var(--text-main)', fontSize: '0.85rem' }}
+              >
+                <option value="iso">Readable dates</option>
+                <option value="raw">Raw server values (milliseconds)</option>
+              </select>
+            </label>
           </div>
 
           <div>
@@ -404,7 +451,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ layers, onClose }) => 
  * separate browsing context group and process, so this page stays fully usable.
  * ---------------------------------------------------------------------- */
 
-interface ExportLayerConfig {
+export interface ExportLayerConfig {
   name: string;
   url: string;
   type?: 'arcgis' | 'wfs';
@@ -412,11 +459,18 @@ interface ExportLayerConfig {
   version?: string;
 }
 
-function openExportWindow(
+export function openExportWindow(
   exportLayers: ExportLayerConfig[],
-  format: string
+  format: string,
+  options: { crs?: 'wgs84' | 'native'; dates?: 'iso' | 'raw'; preflight?: boolean } = {}
 ): Window | null {
-  const configJson = JSON.stringify({ layers: exportLayers, format });
+  const configJson = JSON.stringify({
+    layers: exportLayers,
+    format,
+    ...(options.crs === 'native' ? { crs: 'native' } : {}),
+    ...(options.dates === 'raw' ? { dates: 'raw' } : {}),
+    ...(options.preflight ? { preflight: true } : {}),
+  });
   const configB64 = btoa(unescape(encodeURIComponent(configJson)));
 
   return window.open(

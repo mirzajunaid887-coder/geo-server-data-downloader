@@ -24,7 +24,7 @@ const TAIL_NAV = [
 /* External paid tool (login required). Opens in a new tab. */
 const DATA_FETCHER = {
   href: 'https://geo-data-fetcher.vercel.app/',
-  label: 'Paid Data Fetcher',
+  label: 'Pro Data Fetcher',
 };
 
 const TOOL_PREFIXES = ['/converter', '/convert/', '/geopdf-to-geotiff', '/data'];
@@ -136,7 +136,7 @@ export const Header: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="fetcher-button"
-              title="Paid Data Fetcher (login required)"
+              title="Pro Data Fetcher: separate paid service (login required)"
             >
               <Lock />
               <span className="fetcher-label">{DATA_FETCHER.label}</span>

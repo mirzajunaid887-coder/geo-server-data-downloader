@@ -5,7 +5,8 @@ import type { ParcelCity } from '../../data/parcelCities';
 /**
  * "Download now": opens /export.html in a NEW TAB and downloads the layer there, in the layer's own
  * coordinate system, using the same paging engine as the Downloader (all object IDs, then pages of
- * 200 with 6 requests at a time). /export.html is served with Cross-Origin-Opener-Policy
+ * small batches, 6 requests at a time, every ID checked). The export tab first shows the count, the limits of the
+ * format and the options (coordinates, dates), then downloads. /export.html is served with Cross-Origin-Opener-Policy
  * (see vercel.json), so it runs in its own process and this page stays fully responsive.
  * It is a real link (target=_blank), so popup blockers never interfere.
  */

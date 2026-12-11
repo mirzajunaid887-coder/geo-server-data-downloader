@@ -12,11 +12,23 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'Which formats can I export?',
-    a: 'GeoPackage, Shapefile (zipped), GeoJSON, CSV, KML and GPX. Conversion runs in your browser using GDAL compiled to WebAssembly.',
+    a: 'GeoPackage, Shapefile (zipped), GeoJSON, CSV, KML and GPX. Files are created right in your browser, so nothing is uploaded.',
   },
   {
     q: 'Is there a limit on how many features I can download?',
-    a: 'The tool does not impose a feature cap and ignores the 1,000-record limit that many ArcGIS services apply to a single request. It downloads every object ID the layer reports, so very large layers are limited only by your browser’s memory.',
+    a: 'It depends on the format. Shapefile, GeoJSON and CSV are written straight to your disk, so layers with millions of features work, and the 1,000-record limit many ArcGIS services apply to a single request does not matter. GeoPackage and KML are built in your browser’s memory and stop at 100,000 features: for bigger layers choose Shapefile, GeoJSON or CSV.',
+  },
+  {
+    q: 'How do I know I got every feature?',
+    a: 'Every download is checked against the server. The tool shows the server’s total next to the number of features saved. If they do not match, it does not report success: it retries, then lists the IDs it could not get.',
+  },
+  {
+    q: 'Are features without geometry kept?',
+    a: 'Yes. A record with a missing or unusable geometry is saved with an empty geometry and all of its attributes. GPX cannot store such records, so the tool asks you to pick another format instead of leaving them out.',
+  },
+  {
+    q: 'Can I pause a big download and continue later?',
+    a: 'Yes. Large Shapefile, GeoJSON and CSV downloads save their progress on your computer. Cancel at any time, or close the tab, and start the same download again to resume where it stopped (kept for 7 days in the same browser).',
   },
   {
     q: 'Does it support WFS?',
@@ -24,7 +36,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'Why do some ArcGIS downloads fail with "Failed to execute query"?',
-    a: 'Servers differ in what they accept. Many reject requests for server-built GeoJSON or very long ID lists. This tool asks for plain JSON in small pages of 200 object IDs and converts it to GeoJSON in your browser, which works on a wider range of servers.',
+    a: 'Servers differ in what they accept. Many reject requests for server-built GeoJSON or very long ID lists. This tool downloads features in small batches and converts them to GeoJSON in your browser, which works on a wider range of servers.',
   },
   {
     q: 'Is my data uploaded to your servers?',
@@ -35,7 +47,7 @@ const FAQS: { q: string; a: string }[] = [
 const GUIDES: { slug: string; title: string }[] = [
   { slug: 'how-to-download-arcgis-rest-featureserver-data', title: 'How to download data from an ArcGIS REST FeatureServer' },
   { slug: 'complete-guide-wfs-web-feature-service', title: 'The complete guide to WFS (Web Feature Service)' },
-  { slug: 'how-to-find-free-parcel-data-us-counties', title: 'How to find free parcel data for US counties' },
+  { slug: 'beginners-guide-spatial-data-formats', title: 'A beginner’s guide to spatial data formats' },
   { slug: 'geojson-vs-shapefile-vs-geopackage', title: 'GeoJSON vs Shapefile vs GeoPackage: which to use' },
   { slug: 'how-to-use-arcgis-rest-api-query-parameters', title: 'ArcGIS REST API query parameters explained' },
   { slug: 'understanding-coordinate-systems-and-projections', title: 'Coordinate systems and projections explained' },
@@ -61,7 +73,7 @@ const STEPS = [
     icon: Download,
     title: 'Export locally',
     meta: 'GPKG · SHP · GeoJSON · CSV',
-    text: 'The tool requests the layer’s object IDs, downloads features in pages of 200, and converts them in your browser with GDAL compiled to WebAssembly.',
+    text: 'The tool downloads the layer in small batches, so big layers don’t time out, then builds your file right in your browser. Nothing is uploaded.',
   },
 ];
 
@@ -99,7 +111,7 @@ export const Home: React.FC = () => {
         <section className="home-hero" aria-labelledby="home-title">
           <div className="home-hero-copy">
             <div className="home-badges">
-              <span className="md-badge teal"><span className="md-dot" />100% client-side GDAL Wasm</span>
+              <span className="md-badge teal"><span className="md-dot" />Runs in your browser · no upload</span>
               <span className="md-badge cyan">ArcGIS REST &amp; WFS</span>
             </div>
             <h1 id="home-title" className="md-page-title">
@@ -162,8 +174,8 @@ export const Home: React.FC = () => {
 
             <ul className="home-trust">
               <li><ShieldCheck /> No backend upload</li>
-              <li><Layers /> Bypasses the 1,000-record cap</li>
-              <li><Globe2 /> WGS84 &amp; native WFS CRS</li>
+              <li><Layers /> Beyond the server’s 1,000-record limit</li>
+              <li><Globe2 /> Standard lat/long coordinates</li>
             </ul>
           </div>
 
@@ -177,7 +189,7 @@ export const Home: React.FC = () => {
             />
             <figcaption>
               <span>Multi-layer inspection</span>
-              <span className="mono">200 IDs / page · Local GDAL</span>
+              <span className="mono">Downloads in small batches · Private</span>
             </figcaption>
           </figure>
         </section>
@@ -206,8 +218,8 @@ export const Home: React.FC = () => {
             ))}
           </ol>
           <p className="home-prose">
-            Coordinates are exported in WGS84 (longitude/latitude) for ArcGIS layers, and WFS layers keep the coordinate system the server reports. Attribute values are exported as the server returns them. For a deeper explanation, read our guide to{' '}
-            <Link to="/blog/understanding-coordinate-systems-and-projections" className="md-link">coordinate systems and projections</Link>.
+            ArcGIS layers are exported in standard longitude/latitude coordinates (WGS84), and WFS layers keep the coordinate system the server reports. Attribute values are exported as the server returns them. Need more detail? Open the{' '}
+            <Link to="/documentation" className="md-link">documentation</Link>.
           </p>
         </section>
 
@@ -249,9 +261,30 @@ export const Home: React.FC = () => {
                 </li>
               ))}
             </ul>
-            <p className="home-prose">
-              Looking for a specific dataset? Browse <Link to="/data" className="md-link">parcel data by city</Link> and the guides for zoning, flood zones, building footprints, Census boundaries and roads. More in the <Link to="/blog" className="md-link">blog</Link> and the <Link to="/documentation" className="md-link">documentation</Link>.
-            </p>
+          </div>
+        </section>
+
+        {/* Free vs Pro */}
+        <section className="home-section" aria-labelledby="free-vs-pro">
+          <h2 id="free-vs-pro" className="md-section-title">Free tool and Pro Data Fetcher</h2>
+          <div className="home-plans">
+            <div className="md-tool-card">
+              <h3>Free downloader (this site)</h3>
+              <p>Paste the link to any public ArcGIS or WFS layer and export it yourself. No account, no cost, no upload.</p>
+              <ul>
+                <li>Best for one-off downloads and quick conversions</li>
+                <li>Works right in your browser</li>
+              </ul>
+            </div>
+            <div className="md-tool-card">
+              <h3>Pro Data Fetcher (paid)</h3>
+              <p>A separate paid service for larger or custom data-collection jobs. It has its own login, and access is set up for you.</p>
+              <ul>
+                <li>Best for repeat, bulk or project-based work</li>
+                <li>Not needed for the free tool</li>
+              </ul>
+              <Link to="/about" className="md-link">Contact us for access <ArrowRight /></Link>
+            </div>
           </div>
         </section>
 

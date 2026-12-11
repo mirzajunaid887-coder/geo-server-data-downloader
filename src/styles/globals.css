@@ -1327,3 +1327,12 @@ video {
 /* Default link colour for plain links in page content (class-less anchors) */
 .app-main a:not([class]) { color: var(--accent-color); text-underline-offset: 2px; }
 .app-main a:not([class]):hover { color: var(--accent-fill); }
+
+/* Home: free vs Pro plans */
+.home-plans { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-top: 1rem; }
+@media (min-width: 768px) { .home-plans { grid-template-columns: 1fr 1fr; } }
+.home-plans .md-tool-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
+.home-plans .md-tool-card p { margin: 0.4rem 0 0.6rem; font-size: 0.875rem; line-height: 1.55; color: var(--text-muted); }
+.home-plans .md-tool-card ul { margin: 0 0 0.8rem; padding-left: 1.1rem; font-size: 0.875rem; color: var(--text-muted); line-height: 1.7; }
+.home-plans .md-link { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; }
+.home-plans .md-link svg { width: 0.95rem; height: 0.95rem; }
